@@ -219,7 +219,7 @@
       const globalDay = tile.dayStart + slot;
       const hasDate = globalDay < state.daysVisible;
       const x = bodyX + slot * state.colWidth;
-      const date = hasDate ? new Date(state.viewStart.getTime() + globalDay * state.dayMs) : null;
+      const date = hasDate ? addDaysLocal(state.viewStart, globalDay) : null;
       const monthLabel = hasDate ? formatMonthLabel(date) : null;
 
       if (!hasDate) {
@@ -543,8 +543,10 @@
 
   function buildPdfBytesFromJpegs(images) {
     if (!images.length) throw new Error('No images to encode');
-    const pageWidth = images[0].width;
-    const pageHeight = images[0].height;
+    // Pages are sized in points with the longer side matching A4 (842pt), not in pixels.
+    const pointScale = 842 / Math.max(images[0].width, images[0].height);
+    const pageWidth = Math.round(images[0].width * pointScale * 100) / 100;
+    const pageHeight = Math.round(images[0].height * pointScale * 100) / 100;
     const objects = [];
     const addObject = (bytes) => {
       objects.push(bytes);
@@ -578,7 +580,8 @@
     const pagesObj = encodeAscii(`<< /Type /Pages /Count ${images.length} /Kids [ ${kids} ] >>\nendobj\n`);
     const catalogObj = encodeAscii('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
 
-    const finalizedObjects = [catalogObj, pagesObj, ...objects];
+    // Every indirect object needs its "N 0 obj" header for the xref table to be valid.
+    const finalizedObjects = [catalogObj, pagesObj, ...objects].map((obj, i) => concatBytes([encodeAscii(`${i + 1} 0 obj\n`), obj]));
     const header = encodeAscii('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
     const chunks = [header];
     const offsets = [0];

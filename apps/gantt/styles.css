@@ -187,3 +187,20 @@
   .modal-row label { width:100%; font-size:13px; display:flex; flex-direction:column; gap:4px; }
   .modal-row .readonly { background:#f6f6f6; color:#444; }
   .file-indicator { font-size:13px; color:#444; margin-left:8px; }
+
+  button:disabled { opacity:0.45; cursor:not-allowed; }
+  .check { display:inline-flex; align-items:center; gap:4px; }
+  .project-summary { font-size:13px; color:#374151; margin:4px 0 8px; font-weight:600; }
+  .hint { font-size:12px; color:#6b7280; margin:6px 0; }
+  textarea#jsonOut { width:min(720px, 100%); height:160px; box-sizing:border-box; }
+  .task-bar, .link-handle, .reorder-handle, .resizer { touch-action:none; }
+  .task-bar.overdue { box-shadow:0 0 0 2px #dc2626 inset, 0 1px 2px rgba(0,0,0,0.08); }
+  .weekend-col { position:absolute; top:0; bottom:0; background:rgba(15,23,42,0.035); }
+  .today-line { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:#dc2626; opacity:0.75; }
+  .day-cell.weekend { color:#9ca3af; }
+  .day-cell.today { color:#dc2626; font-weight:700; }
+  .empty-state { padding:40px 16px; color:#6b7280; font-size:14px; position:sticky; left:0; width:min(560px, 90vw); }
+  .task-actions { flex-direction:column; gap:2px; }
+  .task-actions .small { padding:1px 5px; font-size:11px; line-height:13px; }
+  .row-label { align-self:stretch; overflow:hidden; padding-top:6px; padding-bottom:6px; }
+  .day-cell.overflow-label { overflow:visible; justify-content:flex-start; padding-left:2px; }

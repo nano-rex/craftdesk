@@ -2,8 +2,8 @@
 
 A static, browser-only workspace combining four local tools:
 
-- **Project planner**: Gantt timeline creation, dependencies, JSON, PNG, and PDF export.
-- **File converter**: browser-native image, CSV, JSON, text, and HTML conversions.
+- **Project planner**: Gantt timeline with dependencies, undo/redo, autosave, JSON, PNG, and PDF export.
+- **File converter**: PDF to text/Markdown/HTML/DOCX/XLSX/CSV/JSON/PPTX/images, images to PDF, DOCX/XLSX/PPTX reading, CSV/JSON/XLSX, text to PDF/DOCX, audio to WAV.
 - **PDF editor**: view, annotate, fill, merge, rearrange, and save PDFs with vendored PDF.js and pdf-lib.
 - **Weather report**: paint daily observations and export PNG, PDF, or JSON.
 
@@ -25,7 +25,12 @@ python3 -m http.server 8000      # then open http://localhost:8000
 - **Plan a project** — *Project planner* → **Open JSON** → pick `apps/gantt/gantt.json`
   (a sample construction schedule: "Piling", "Underground Pipe", …, with dependencies).
   **Add Task** / **Edit Task** to change dates or progress, **Zoom In/Out**, then
-  **Export PNG** or **Export PDF**; **Save** writes the plan back to JSON:
+  **Export PNG** or **Export PDF**; **Save** writes the plan back to JSON.
+  Moving or resizing a task moves the tasks that depend on it by the same number of days
+  (untick **Move dependent tasks along** to turn this off); links that would form a loop are
+  refused. **Undo**/**Redo** (Ctrl+Z / Ctrl+Y) cover every change, the plan is autosaved in
+  the browser, **Fit** shows the whole project, **Today** scrolls to today, double-click a bar
+  to edit it, and the JSON box can be edited and applied with **Apply JSON**:
 
   ```json
   {"project": {"name": "Site works", "start": "2026-02-23"},
@@ -35,9 +40,19 @@ python3 -m http.server 8000      # then open http://localhost:8000
               "duration": 50, "progress": 0, "color": "#26a269", "deps": [1]}]}
   ```
 
-- **Convert files** — *File converter* → drop `photos/*.png` → choose **webp** →
-  **Convert** → **Download All**. Native routes: PNG↔JPEG, PNG/JPEG↔WebP, BMP→PNG,
-  CSV↔JSON, TXT↔HTML, TXT↔JSON.
+- **Convert files** — *File converter* → drop files (the format is detected from the
+  file's contents) → pick an output format → **Convert** → **Download All** (several
+  outputs come as one ZIP). For PDFs, **Pages** limits the range (`1-3, 5`) and
+  **Resolution** sets the DPI of page images. Click any card in the format list to select
+  that conversion. Routes:
+  - PDF → TXT, MD, HTML, DOCX (headings and paragraphs), XLSX/CSV (text split into
+    columns), JSON, PPTX (one picture slide per page), PNG/JPEG/WebP, PDF (page extract;
+    **Combine** merges several PDFs). Scanned PDFs without a text layer can only become images.
+  - Images (PNG, JPEG, WebP, BMP, GIF, SVG) → PNG/JPEG/WebP/BMP or PDF (**Combine** makes
+    one PDF from all images).
+  - DOCX → TXT/HTML/PDF, PPTX → TXT, XLSX → CSV/JSON/HTML, CSV ↔ JSON/XLSX, JSON → TXT,
+    TXT/MD → HTML/PDF/DOCX, HTML → TXT/PDF/DOCX, MP3/OGG/FLAC/M4A → WAV.
+  - Not possible offline: legacy DOC/XLS/PPT, video, MP3 encoding.
 - **Fill and sign a PDF** — *PDF editor* → **Open** a form, type into its fields, place a
   signature image, **Save** → `<name>-edited.pdf`.
 - **Weather report** — *Weather report* → pick a weather type and paint the days of the
@@ -52,7 +67,7 @@ Craftdesk is deployed automatically to GitHub Pages by the workflow in `.github/
 
 In the repository settings, set **Pages > Build and deployment > Source** to **GitHub Actions** if GitHub has not selected it automatically.
 
-The converter's server-only document and media routes are intentionally unavailable in this distribution; browser-native routes are marked `native` in its format matrix.
+The converter reuses the PDF editor's vendored PDF.js and pdf-lib (`apps/min-doc/vendor`), so it also runs fully offline.
 
 ## Structure
 

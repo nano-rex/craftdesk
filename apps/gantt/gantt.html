@@ -2,18 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Gantt Chart Creator — File Read/Write</title>
+<title>Project Planner</title>
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 
-<h3>Gantt Chart Creator — File Read/Write</h3>
+<h3>Project Planner</h3>
 
 <div class="controls-row" style="display:flex; gap:8px; align-items:center;">
   <div class="controls">
     <label>Project name: <input id="projectName" placeholder="Project"></label>
     <label>Project start: <input id="projectStart" type="date"></label>
+    <label class="check" title="When a task's finish date moves, tasks that depend on it move by the same number of days">
+      <input id="autoSchedule" type="checkbox" checked> Move dependent tasks along
+    </label>
   </div>
 
   <div style="margin-left:auto; display:flex; gap:8px; align-items:center;">
@@ -27,8 +30,12 @@
       </label>
       <button id="exportPng" class="small">Export PNG</button>
       <button id="exportPdf" class="small">Export PDF</button>
+      <button id="undoBtn" class="small" title="Undo (Ctrl+Z)" disabled>Undo</button>
+      <button id="redoBtn" class="small" title="Redo (Ctrl+Y)" disabled>Redo</button>
       <button id="zoomIn" class="small">Zoom In</button>
       <button id="zoomOut" class="small">Zoom Out</button>
+      <button id="fitBtn" class="small" title="Fit the whole project in view">Fit</button>
+      <button id="todayBtn" class="small" title="Scroll to today">Today</button>
     </div>
     <span id="fileName" class="file-indicator">No file</span>
   </div>
@@ -47,15 +54,21 @@
   </div>
 </div>
 
+<div id="projectSummary" class="project-summary" aria-live="polite"></div>
+
 <div id="canvas">
   <svg id="links" class="dependency-links"></svg>
   <div id="grid" class="grid"></div>
   <div id="vgrid" class="grid-vertical"></div>
 </div>
 
+<p class="hint">Drag a bar to move it, drag its right edge to change the duration, drag the round handle onto another bar to link them, double-click a bar to edit. Keys: Ctrl+Z / Ctrl+Y undo/redo, Ctrl+S save. Your plan is autosaved in this browser.</p>
+
 <div style="margin-top:12px;">
-  <strong>JSON Data</strong><br>
-  <textarea id="jsonOut" placeholder="JSON appears here"></textarea>
+  <strong>JSON Data</strong>
+  <span class="hint">Edit or paste a plan here, then press Apply JSON.</span><br>
+  <textarea id="jsonOut" placeholder="JSON appears here" spellcheck="false"></textarea><br>
+  <button id="applyJson" class="small">Apply JSON</button>
   <input id="fileInput" type="file" accept=".json" style="display:none">
 </div>
 

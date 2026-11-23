@@ -23,6 +23,15 @@
   const exportPdf = document.getElementById('exportPdf');
   const zoomIn = document.getElementById('zoomIn');
   const zoomOut = document.getElementById('zoomOut');
+  const undoBtn = document.getElementById('undoBtn');
+  const redoBtn = document.getElementById('redoBtn');
+  const todayBtn = document.getElementById('todayBtn');
+  const fitBtn = document.getElementById('fitBtn');
+  const autoScheduleIn = document.getElementById('autoSchedule');
+  const applyJsonBtn = document.getElementById('applyJson');
+  const summaryEl = document.getElementById('projectSummary');
+  const AUTOSAVE_KEY = 'craftdesk.gantt.autosave';
+  const PREFS_KEY = 'craftdesk.gantt.prefs';
 
   // modal elements
   const editModal = document.getElementById('editModal');
@@ -150,7 +159,7 @@
       if (start && (!earliest || start < earliest)) earliest = start;
     });
     if (!earliest) earliest = parseLocalDate(projectStart) || new Date();
-    viewStart = new Date(earliest.getTime() - 3 * dayMs);
+    viewStart = addDaysLocal(earliest, -3);
   }
 
   function createTask(raw = {}) {
@@ -202,9 +211,51 @@
     target.deps = Array.isArray(target.deps) ? target.deps.slice() : [];
     const sourceId = source.id;
     if (target.deps.some((dep) => String(dep) === String(sourceId))) return false;
+    if (dependsOn(source.id, target.id)) {
+      alert(`Task ${sourceIdx + 1} already depends on task ${targetIdx + 1}; linking them the other way would create a loop.`);
+      return false;
+    }
     target.deps.push(sourceId);
     syncTaskDates(target);
     return true;
+  }
+
+  // True when task `fromId` (transitively) depends on task `onId`.
+  function dependsOn(fromId, onId) {
+    const byId = new Map(tasks.map((task) => [String(task.id), task]));
+    const seen = new Set();
+    const stack = [String(fromId)];
+    while (stack.length) {
+      const id = stack.pop();
+      if (id === String(onId)) return true;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      (byId.get(id)?.deps || []).forEach((dep) => stack.push(String(dep)));
+    }
+    return false;
+  }
+
+  // When a task's finish moves by N days, every task that (transitively) depends on it
+  // moves by the same N days. Existing overlaps and gaps between linked tasks are kept,
+  // so plans that start successors before predecessors finish are never rewritten.
+  function shiftDependents(taskId, days) {
+    if (!autoScheduleIn.checked || !days) return 0;
+    const seen = new Set([String(taskId)]);
+    const queue = [String(taskId)];
+    let moved = 0;
+    while (queue.length) {
+      const id = queue.shift();
+      tasks.forEach((task) => {
+        if (seen.has(String(task.id)) || !(task.deps || []).some((dep) => String(dep) === id)) return;
+        seen.add(String(task.id));
+        queue.push(String(task.id));
+        task.start = localDateString(addDaysLocal(parseLocalDate(task.start), days));
+        task.finish = localDateString(addDaysLocal(parseLocalDate(task.finish), days));
+        normalizeViewToInclude(task);
+        moved += 1;
+      });
+    }
+    return moved;
   }
 
   function ensureLinkPreviewElement() {
@@ -353,7 +404,7 @@
     };
 
     for (let d = 0; d < daysVisible; d++) {
-      const date = new Date(viewStart.getTime() + d * dayMs);
+      const date = addDaysLocal(viewStart, d);
       const monthLabel = formatMonthLabel(date);
       if (monthRunLabel === null) {
         monthRunLabel = monthLabel;
@@ -369,7 +420,10 @@
       const dayCell = document.createElement('div');
       dayCell.className = 'day-cell';
       dayCell.style.width = colWidth + 'px';
-      dayCell.textContent = `${date.getDate()}\n${formatWeekdayShort(date)}`;
+      // Narrow columns cannot fit the weekday; very narrow ones only label Mondays.
+      if (colWidth >= 30) dayCell.textContent = `${date.getDate()}\n${formatWeekdayShort(date)}`;
+      else if (colWidth >= 20 || date.getDay() === 1) dayCell.textContent = String(date.getDate());
+      if (colWidth < 20 && date.getDay() === 1) dayCell.classList.add('overflow-label');
       dayRow.appendChild(dayCell);
 
       const line = document.createElement('div');
@@ -377,6 +431,22 @@
       line.style.left = (d * colWidth) + 'px';
       vgrid.appendChild(line);
       if (date.getDay() === 1) line.style.background = 'rgba(0,0,0,0.12)';
+      if (date.getDay() === 0 || date.getDay() === 6) {
+        dayCell.classList.add('weekend');
+        const shade = document.createElement('div');
+        shade.className = 'weekend-col';
+        shade.style.left = (d * colWidth) + 'px';
+        shade.style.width = colWidth + 'px';
+        vgrid.appendChild(shade);
+      }
+      if (localDateString(date) === todayISO) {
+        dayCell.classList.add('today');
+        const today = document.createElement('div');
+        today.className = 'today-line';
+        today.style.left = (d * colWidth + colWidth / 2) + 'px';
+        today.title = 'Today';
+        vgrid.appendChild(today);
+      }
     }
     flushMonthRun();
     header.appendChild(monthRow);
@@ -430,12 +500,25 @@
       editBtn.addEventListener('click', (e) => { e.stopPropagation(); openEditModal(idx); });
       actions.appendChild(editBtn);
 
+      const copyBtn = document.createElement('button');
+      copyBtn.textContent = 'Copy';
+      copyBtn.className = 'small';
+      copyBtn.title = 'Duplicate this task below it';
+      copyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const copy = createTask({ ...tasks[idx], id: undefined, name: `${tasks[idx].name} (copy)`, deps: tasks[idx].deps.slice() });
+        tasks.splice(idx + 1, 0, copy);
+        renderGrid();
+        updateJSON();
+      });
+      actions.appendChild(copyBtn);
+
       const delBtn = document.createElement('button');
       delBtn.textContent = 'Delete';
       delBtn.className = 'small';
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (!confirm('Delete task?')) return;
+        if (!confirm(`Delete task ${idx + 1} "${tasks[idx].name}"?`)) return;
         const removedId = tasks[idx].id;
         tasks.splice(idx,1);
         tasks.forEach((task) => {
@@ -451,7 +534,7 @@
       const reorderHandle = document.createElement('div');
       reorderHandle.className = 'reorder-handle';
       reorderHandle.title = 'Drag to reorder task';
-      reorderHandle.addEventListener('mousedown', (e) => {
+      reorderHandle.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         e.preventDefault();
         reorderDragState = { sourceIdx: idx, dropIdx: idx };
@@ -479,6 +562,8 @@
       bar.style.width = (t.duration * colWidth - 8) + 'px';
       bar.style.top = '18px';
       bar.dataset.idx = idx;
+      bar.title = `${t.name}\n${t.start} → ${t.finish} (${t.duration} day${t.duration === 1 ? '' : 's'}), ${progressLabel(t.progress)}\nDouble-click to edit`;
+      if (clampProgress(t.progress) < 100 && t.finish < todayISO) bar.classList.add('overdue');
       if (linkDragState && linkDragState.sourceIdx === idx) {
         bar.classList.add('drag-link-source');
       }
@@ -503,7 +588,7 @@
       linkHandle.className = 'link-handle';
       linkHandle.title = 'Drag to another task to create a dependency';
       linkHandle.dataset.idx = idx;
-      linkHandle.addEventListener('mousedown', (e) => {
+      linkHandle.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         e.preventDefault();
         linkDragState = { sourceIdx: idx, currentX: e.clientX, currentY: e.clientY };
@@ -555,6 +640,31 @@
     vgrid.style.width = (daysVisible*colWidth) + 'px';
     links.setAttribute('width', daysVisible*colWidth + leftWidth);
     links.setAttribute('height', headerHeight + tasks.length*rowHeight + footerHeight);
+    if (!tasks.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = 'No tasks yet. Fill in "New Task" above and press Add Task, or open a saved JSON plan.';
+      grid.appendChild(empty);
+    }
+    renderSummary();
+  }
+
+  function renderSummary() {
+    if (!tasks.length) { summaryEl.textContent = 'No tasks'; return; }
+    let first = null;
+    let last = null;
+    let days = 0;
+    let done = 0;
+    tasks.forEach((task) => {
+      if (!first || task.start < first) first = task.start;
+      if (!last || task.finish > last) last = task.finish;
+      days += task.duration;
+      done += task.duration * clampProgress(task.progress) / 100;
+    });
+    const span = durationFromStartFinish(parseLocalDate(first), parseLocalDate(last));
+    const overdue = tasks.filter((task) => clampProgress(task.progress) < 100 && task.finish < todayISO).length;
+    summaryEl.textContent = `${tasks.length} task${tasks.length === 1 ? '' : 's'} · ${first} → ${last} (${span} days) · ${Math.round(days ? done / days * 100 : 0)}% complete` +
+      (overdue ? ` · ${overdue} overdue` : '');
   }
 
   function taskBarMetrics(task, idx, dayStart = 0, dayEnd = daysVisible, bodyTop = headerHeight) {
@@ -685,7 +795,8 @@
     modalColor.value = t.color;
     editModal.style.display = 'block';
     refreshModalDuration();
-    modalBackdrop.focus();
+    modalName.focus();
+    modalName.select();
   }
 
   function closeEditModal() { editingIdx = null; editModal.style.display = 'none'; }
@@ -739,12 +850,20 @@
     const duration = parseInt(modalDuration.value, 10);
     const progress = clampProgress(modalProgress.value);
     const deps = parseDepsInput(modalDeps.value);
+    const editingId = tasks[editingIdx].id;
+    const looping = deps.filter((dep) => String(dep) === String(editingId) || dependsOn(dep, editingId));
+    if (looping.length) {
+      const numbers = looping.map((dep) => tasks.findIndex((task) => String(task.id) === String(dep)) + 1);
+      alert(`Task ${numbers.join(', ')} cannot be a predecessor: it already depends on this task (or is this task).`);
+      return;
+    }
     const color = modalColor.value || '#1f77b4';
     if (!start || !parseLocalDate(start)) { alert('Invalid start date'); return; }
     if (!finish || !parseLocalDate(finish)) { alert('Invalid finish date'); return; }
     if (parseLocalDate(finish) < parseLocalDate(start)) { alert('Finish must be on or after start'); return; }
     if (!Number.isFinite(duration) || duration < 1) { alert('Duration must be >= 1'); return; }
     const t = tasks[editingIdx];
+    const oldFinish = parseLocalDate(t.finish);
     t.name = name;
     t.start = start;
     t.finish = finish;
@@ -753,6 +872,7 @@
     t.deps = deps;
     syncTaskDates(t);
     normalizeViewToInclude(t);
+    shiftDependents(t.id, dayDiffLocal(oldFinish, parseLocalDate(t.finish)));
     closeEditModal();
     renderGrid();
     updateJSON();
@@ -762,12 +882,13 @@
     const s = parseLocalDate(t.start);
     if (!s) return;
     const e = addDaysLocal(s, Math.max(1, Number(t.duration) || 1) - 1);
-    if (s < viewStart) viewStart = new Date(s.getTime() - 3*dayMs);
-    const endVisible = new Date(viewStart.getTime() + (daysVisible-1)*dayMs);
-    if (e > endVisible) {
-      const extraDays = Math.ceil((e - endVisible)/dayMs) + 3;
-      daysVisible += extraDays;
+    if (s < viewStart) {
+      const shift = dayDiffLocal(addDaysLocal(s, -3), viewStart);
+      viewStart = addDaysLocal(s, -3);
+      daysVisible += shift;
     }
+    const endVisible = addDaysLocal(viewStart, daysVisible - 1);
+    if (e > endVisible) daysVisible += dayDiffLocal(endVisible, e) + 3;
   }
 
   function extractBalancedArray(text, key) {
@@ -948,8 +1069,7 @@
     reorderDragState = null;
     projectName = 'Untitled Project';
     projectStart = localDateString(new Date());
-    viewStart = new Date(`${projectStart}T00:00:00`);
-    viewStart = new Date(viewStart.getTime() - 3 * dayMs);
+    viewStart = addDaysLocal(parseLocalDate(projectStart), -3);
     daysVisible = 40;
     colWidth = 40;
     projectNameIn.value = projectName;
@@ -969,11 +1089,16 @@
     updateJSON();
   }
 
+  canvas.addEventListener('dblclick', (ev) => {
+    const bar = ev.target.closest('.task-bar');
+    if (bar && !ev.target.closest('.link-handle')) openEditModal(Number(bar.dataset.idx));
+  });
+
   // drag & resize
   let dragState = null;
-  canvas.addEventListener('mousedown', (ev) => {
+  canvas.addEventListener('pointerdown', (ev) => {
     if (linkDragState || reorderDragState) return;
-    if (ev.target.closest('.reorder-handle')) return;
+    if (ev.target.closest('.reorder-handle') || ev.target.closest('.link-handle')) return;
     const bar = ev.target.closest('.task-bar');
     const res = ev.target.closest('.resizer');
     if (!bar) return;
@@ -990,7 +1115,7 @@
     document.body.style.userSelect = 'none';
   });
 
-  window.addEventListener('mousemove', (ev) => {
+  window.addEventListener('pointermove', (ev) => {
     if (reorderDragState) {
       updateReorderIndicator(ev.clientX, ev.clientY);
       return;
@@ -1007,18 +1132,19 @@
     const deltaPx = ev.clientX - dragState.startX;
     if (dragState.type === 'move') {
       let newLeft = dragState.origLeft + deltaPx;
-      newLeft = Math.round(newLeft / colWidth) * colWidth;
-      if (newLeft < 4) newLeft = 4;
+      newLeft = Math.round((newLeft - 4) / colWidth) * colWidth + 4;
       bar.style.left = newLeft + 'px';
+      dragState.moved = dragState.moved || Math.abs(deltaPx) > 3;
     } else if (dragState.type === 'resize') {
       let newWidth = dragState.origWidth + deltaPx;
       newWidth = Math.round(newWidth / colWidth) * colWidth;
-      if (newWidth < colWidth - 8) newWidth = colWidth - 8;
+      newWidth = Math.max(1, Math.round((newWidth + 8) / colWidth)) * colWidth - 8;
       bar.style.width = newWidth + 'px';
+      dragState.moved = dragState.moved || Math.abs(deltaPx) > 3;
     }
   });
 
-  window.addEventListener('mouseup', (ev) => {
+  window.addEventListener('pointerup', (ev) => {
     if (reorderDragState) {
       document.body.style.userSelect = '';
       commitReorderDrag();
@@ -1035,17 +1161,22 @@
     const bar = grid.querySelector('.task-bar[data-idx="'+dragState.idx+'"]');
     if (!bar) { dragState = null; document.body.style.userSelect = ''; return; }
     const idx = dragState.idx;
+    if (!dragState.moved) { dragState = null; document.body.style.userSelect = ''; return; }
+    const task = tasks[idx];
+    const oldFinish = parseLocalDate(task.finish);
     if (dragState.type === 'move') {
       const left = parseFloat(bar.style.left);
       const dayOffset = Math.round((left - 4) / colWidth);
-      const newStart = new Date(viewStart.getTime() + dayOffset*dayMs);
-      tasks[idx].start = localDateString(newStart);
+      task.start = localDateString(addDaysLocal(viewStart, dayOffset));
     } else if (dragState.type === 'resize') {
       const width = parseFloat(bar.style.width);
-      const newDuration = Math.round((width + 8) / colWidth);
-      tasks[idx].duration = Math.max(1, newDuration);
+      task.duration = Math.max(1, Math.round((width + 8) / colWidth));
     }
-    syncTaskDates(tasks[idx]);
+    // Recompute finish from start + duration (finish would otherwise win in syncTaskDates).
+    task.finish = localDateString(addDaysLocal(parseLocalDate(task.start), task.duration - 1));
+    syncTaskDates(task);
+    normalizeViewToInclude(task);
+    shiftDependents(task.id, dayDiffLocal(oldFinish, parseLocalDate(task.finish)));
     dragState = null;
     document.body.style.userSelect = '';
     renderGrid();
@@ -1055,7 +1186,53 @@
   function updateJSON() {
     syncProjectFields();
     jsonOut.value = serializeJSON();
+    recordChange(jsonOut.value);
   }
+
+  // ---- undo/redo + autosave ----
+  let past = [];
+  let future = [];
+  let lastSnapshot = null;
+
+  function recordChange(snapshot) {
+    if (snapshot === lastSnapshot) return;
+    if (lastSnapshot !== null) {
+      past.push(lastSnapshot);
+      if (past.length > 200) past.shift();
+      future = [];
+    }
+    lastSnapshot = snapshot;
+    try { localStorage.setItem(AUTOSAVE_KEY, snapshot); } catch { /* storage unavailable */ }
+    refreshHistoryButtons();
+  }
+
+  function refreshHistoryButtons() {
+    undoBtn.disabled = !past.length;
+    redoBtn.disabled = !future.length;
+  }
+
+  function restoreSnapshot(snapshot) {
+    lastSnapshot = snapshot;
+    applyData(JSON.parse(snapshot), { keepView: true });
+    jsonOut.value = snapshot;
+    try { localStorage.setItem(AUTOSAVE_KEY, snapshot); } catch { /* storage unavailable */ }
+    refreshHistoryButtons();
+  }
+
+  function undo() {
+    if (!past.length) return;
+    future.push(lastSnapshot);
+    restoreSnapshot(past.pop());
+  }
+
+  function redo() {
+    if (!future.length) return;
+    past.push(lastSnapshot);
+    restoreSnapshot(future.pop());
+  }
+
+  undoBtn.addEventListener('click', undo);
+  redoBtn.addEventListener('click', redo);
 
   function serializeJSON() {
     syncProjectFields();
@@ -1099,16 +1276,43 @@
     durationIn.value = Number.isFinite(duration) && duration > 0 ? String(duration) : '';
   }
 
-  startIn.addEventListener('input', refreshNewTaskDuration);
+  startIn.addEventListener('input', () => {
+    // Keep the finish on or after the start so the new task always has a valid duration.
+    if (finishIn.value && startIn.value && finishIn.value < startIn.value) finishIn.value = startIn.value;
+    refreshNewTaskDuration();
+  });
   finishIn.addEventListener('input', refreshNewTaskDuration);
+  taskNameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') addBtn.click(); });
 
-  // start with a blank project
+  try {
+    const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    if (typeof prefs.autoSchedule === 'boolean') autoScheduleIn.checked = prefs.autoSchedule;
+  } catch { /* storage unavailable */ }
+  autoScheduleIn.addEventListener('change', () => {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ autoSchedule: autoScheduleIn.checked })); } catch { /* storage unavailable */ }
+  });
+
+  // Start from the autosaved project when there is one, otherwise blank. Read it before
+  // resetProject(), which autosaves the blank project.
+  let saved = null;
+  try { saved = localStorage.getItem(AUTOSAVE_KEY); } catch { /* storage unavailable */ }
   resetProject();
   refreshNewTaskDuration();
+  try {
+    const parsed = saved ? JSON.parse(saved) : null;
+    if (parsed && Array.isArray(parsed.tasks) && parsed.tasks.length) {
+      applyData(parsed);
+      past = [];
+      future = [];
+      lastSnapshot = null;
+      updateJSON();
+      fileNameSpan.textContent = 'Restored autosave';
+    }
+  } catch { /* ignore a broken autosave */ }
 
   newFile.addEventListener('click', () => {
-    if (tasks.length || (jsonOut.value || '').trim()) {
-      const ok = confirm('Create a new blank project? Unsaved changes will be cleared.');
+    if (tasks.length) {
+      const ok = confirm('Start a new blank project? The current plan is cleared (Undo brings it back).');
       if (!ok) return;
     }
     resetProject();
@@ -1116,7 +1320,36 @@
 
   // Zoom
   zoomIn.addEventListener('click', () => { colWidth = Math.min(80, colWidth + 8); renderGrid(); });
-  zoomOut.addEventListener('click', () => { colWidth = Math.max(20, colWidth - 8); renderGrid(); });
+  zoomOut.addEventListener('click', () => { colWidth = Math.max(16, colWidth - 8); renderGrid(); });
+
+  function scrollToDate(date) {
+    const offset = dayDiffLocal(viewStart, date);
+    canvas.scrollLeft = Math.max(0, offset * colWidth - colWidth * 3);
+  }
+
+  todayBtn.addEventListener('click', () => {
+    const today = parseLocalDate(todayISO);
+    if (today < viewStart) {
+      daysVisible += dayDiffLocal(addDaysLocal(today, -3), viewStart);
+      viewStart = addDaysLocal(today, -3);
+    }
+    const end = addDaysLocal(viewStart, daysVisible - 1);
+    if (today > end) daysVisible += dayDiffLocal(end, today) + 14;
+    renderGrid();
+    scrollToDate(today);
+  });
+
+  // Fit the whole project into the visible width.
+  fitBtn.addEventListener('click', () => {
+    if (!tasks.length) return;
+    computeViewStart();
+    const last = tasks.reduce((m, t) => (t.finish > m ? t.finish : m), tasks[0].finish);
+    daysVisible = Math.max(14, dayDiffLocal(viewStart, parseLocalDate(last)) + 4);
+    const available = Math.max(200, canvas.clientWidth - leftWidth - 2);
+    colWidth = Math.max(16, Math.min(80, Math.floor(available / daysVisible)));
+    renderGrid();
+    canvas.scrollLeft = 0;
+  });
 
   // PNG export.
   function getPngPageDays() {
@@ -1211,8 +1444,9 @@
         fileInput.click();
       }
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       console.error(err);
-      alert('Could not open file.');
+      alert(`Could not open file: ${err?.message || err}`);
     }
   }
 
@@ -1223,7 +1457,7 @@
       if (!fileHandle) {
         if (window.showSaveFilePicker) {
           fileHandle = await window.showSaveFilePicker({
-            suggestedName: 'gantt.json',
+            suggestedName: `${safeFileName(projectName)}.json`,
             types: [{ description: 'JSON', accept: {'application/json': ['.json']} }]
           });
         } else if (window.chooseFileSystemEntries) {
@@ -1254,10 +1488,11 @@
         downloadJSON();
         return;
       }
-      fileNameSpan.textContent = fileHandle.name || 'Saved file';
       fileWritable = true;
-      alert('Saved.');
+      fileNameSpan.textContent = `${fileHandle.name || 'Saved file'} · saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     } catch (err) {
+      // Cancelling the save dialog is not an error and must not trigger a download.
+      if (err?.name === 'AbortError') { if (!fileWritable) fileHandle = null; return; }
       console.error(err);
       try {
         downloadJSON();
@@ -1268,47 +1503,70 @@
     }
   }
 
+  function safeFileName(name) {
+    return String(name || 'gantt').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'gantt';
+  }
+
   function downloadJSON() {
     const payload = serializeJSON();
     jsonOut.value = payload;
     const blob = new Blob([payload], {type:'application/json'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'gantt.json';
+    a.href = url; a.download = `${safeFileName(projectName)}.json`;
+    fileNameSpan.textContent = `Downloaded ${a.download}`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+
+  // Replaces the project with parsed JSON data ({project, tasks} or a bare task array).
+  function applyData(data, { keepView = false } = {}) {
+    const source = Array.isArray(data) ? { tasks: data } : (data || {});
+    projectName = (source.project && source.project.name) ? String(source.project.name) : projectName;
+    projectStart = (source.project && source.project.start) ? String(source.project.start) : projectStart;
+    projectNameIn.value = projectName;
+    projectStartIn.value = projectStart;
+    tasks = (Array.isArray(source.tasks) ? source.tasks : []).map((d) => createTask(d));
+    const idLookup = new Map(tasks.map((task) => [String(task.id), task.id]));
+    tasks.forEach((task) => {
+      task.deps = (Array.isArray(task.deps) ? task.deps : [])
+        .map((dep) => {
+          if (idLookup.has(String(dep))) return idLookup.get(String(dep));
+          const number = Number(dep);
+          if (Number.isInteger(number) && number >= 1 && number <= tasks.length) return tasks[number - 1].id;
+          return null;
+        })
+        .filter((dep, i, list) => dep != null && dep !== task.id && list.indexOf(dep) === i);
+    });
+    tasks.forEach((task) => syncTaskDates(task));
+    if (keepView) {
+      tasks.forEach((task) => normalizeViewToInclude(task));
+    } else {
+      computeViewStart();
+      const last = tasks.reduce((m, t) => (t.finish > m ? t.finish : m), '');
+      daysVisible = last ? Math.max(30, dayDiffLocal(viewStart, parseLocalDate(last)) + 6) : 40;
+    }
+    renderGrid();
+  }
+
+  applyJsonBtn.addEventListener('click', () => {
+    let data;
+    try {
+      data = JSON.parse(jsonOut.value);
+    } catch (err) {
+      alert(`The JSON is not valid: ${err.message}`);
+      return;
+    }
+    applyData(data);
+    updateJSON();
+  });
 
   function loadFromText(text) {
     lastLoadRepaired = false;
     try {
       const data = JSON.parse(text);
-      const source = Array.isArray(data) ? { tasks: data } : (data || {});
-      projectName = (source.project && source.project.name) ? String(source.project.name) : projectName;
-      projectStart = (source.project && source.project.start) ? String(source.project.start) : projectStart;
-      projectNameIn.value = projectName;
-      projectStartIn.value = projectStart;
-      tasks = (Array.isArray(source.tasks) ? source.tasks : []).map((d) => createTask(d));
-      const idLookup = new Map(tasks.map((task) => [String(task.id), task.id]));
-      tasks.forEach((task) => {
-        task.deps = (Array.isArray(task.deps) ? task.deps : [])
-          .map((dep) => {
-            if (idLookup.has(String(dep))) return idLookup.get(String(dep));
-            const number = Number(dep);
-            if (Number.isInteger(number) && number >= 1 && number <= tasks.length) return tasks[number - 1].id;
-            return null;
-          })
-          .filter((dep) => dep != null && dep !== task.id);
-      });
-      tasks.forEach((task) => syncTaskDates(task));
-      if (tasks.length) {
-        computeViewStart();
-        const minVisible = tasks.reduce((m, t) => Math.max(m, parseLocalDate(t.finish).getTime() - viewStart.getTime()), 0);
-        daysVisible = Math.max(30, Math.ceil(minVisible / dayMs) + 5);
-      } else {
-        computeViewStart();
-      }
-      renderGrid(); updateJSON();
+      applyData(data);
+      updateJSON();
       lastLoadRepaired = false;
     } catch (err) {
       try {
@@ -1375,6 +1633,17 @@
 
   // keyboard/listeners and other interactions kept the same as previous version
   window.addEventListener('keydown', (e) => {
+    const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveFile.click(); return; }
+    if (editModal.style.display !== 'none') {
+      if (e.key === 'Escape') closeEditModal();
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); modalSave.click(); }
+      return;
+    }
+    if (mod && !typing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if (mod && !typing && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+    if (typing) return;
     if (e.key === 'Escape' && linkDragState) {
       linkDragState = null;
       updateLinkHoverTarget(null);
@@ -1383,6 +1652,6 @@
       renderGrid();
       return;
     }
-    if (e.key === 'ArrowLeft') { viewStart = new Date(viewStart.getTime() - 5*dayMs); renderGrid(); }
-    if (e.key === 'ArrowRight') { viewStart = new Date(viewStart.getTime() + 5*dayMs); renderGrid(); }
+    if (e.key === 'ArrowLeft') { viewStart = addDaysLocal(viewStart, -5); daysVisible += 5; renderGrid(); }
+    if (e.key === 'ArrowRight') { canvas.scrollLeft += 5 * colWidth; }
   });
