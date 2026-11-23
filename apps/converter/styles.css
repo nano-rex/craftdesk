@@ -156,7 +156,9 @@ label {
 }
 
 select,
-input[type="search"] {
+input[type="search"],
+input[type="text"],
+input[type="number"] {
   height: 44px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -189,6 +191,50 @@ button,
 
 .primary:hover {
   background: var(--teal-dark);
+}
+
+button:disabled,
+button:disabled:hover {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+option:disabled {
+  color: #b0b6c3;
+}
+
+.options {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+
+.options:not(:has(label:not([hidden]))) {
+  display: none;
+}
+
+.options label {
+  min-width: 160px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.options .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ink);
+}
+
+.options .check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--teal);
 }
 
 .swap {
@@ -234,7 +280,7 @@ ul {
 .file-row,
 .result-row {
   display: grid;
-  grid-template-columns: 46px 1fr;
+  grid-template-columns: 46px 1fr auto;
   gap: 12px;
   align-items: center;
   padding: 11px 0;
@@ -248,6 +294,27 @@ ul {
 .file-row:first-child,
 .result-row:first-child {
   border-top: 0;
+}
+
+.remove-file {
+  min-height: 32px;
+  width: 32px;
+  padding: 0;
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
+.remove-file:hover {
+  color: var(--coral);
+  border-color: var(--coral);
+}
+
+.result-row.error .result-name {
+  color: var(--coral);
+}
+
+.result-row.error .result-meta {
+  color: #9a3412;
 }
 
 .file-icon {
@@ -293,6 +360,15 @@ ul {
   padding: 12px;
   min-height: 104px;
   background: #fff;
+  display: block;
+  text-align: left;
+  font-weight: inherit;
+  width: 100%;
+}
+
+button.conversion:hover {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px rgba(8, 127, 122, 0.12);
 }
 
 .conversion strong {

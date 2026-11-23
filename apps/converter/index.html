@@ -12,7 +12,7 @@
       <header class="topbar">
         <div>
           <h1>File Format Converter</h1>
-          <p>Convert supported images, documents, spreadsheets, and text formats directly in this browser.</p>
+          <p>Convert PDFs, images, Office documents, spreadsheets and text directly in this browser. Files never leave your device.</p>
         </div>
         <div class="status-pill" id="engineStatus">Browser engines ready</div>
       </header>
@@ -23,8 +23,8 @@
           <div class="drop-art" aria-hidden="true">
             <span>PDF</span>
             <span>DOCX</span>
+            <span>XLSX</span>
             <span>PNG</span>
-            <span>MP4</span>
           </div>
           <strong>Drop files here</strong>
           <button class="primary" id="pickButton" type="button">Choose Files</button>
@@ -41,6 +41,30 @@
             <select id="toFormat"></select>
           </label>
           <button class="primary" id="convertButton" type="submit">Convert</button>
+          <div class="options">
+            <label id="pagesOption" hidden>
+              Pages
+              <input id="pagesInput" type="text" placeholder="All, or e.g. 1-3, 5" autocomplete="off">
+            </label>
+            <label id="dpiOption" hidden>
+              Resolution
+              <select id="dpiSelect">
+                <option value="72">72 dpi (screen)</option>
+                <option value="96">96 dpi</option>
+                <option value="150" selected>150 dpi</option>
+                <option value="200">200 dpi</option>
+                <option value="300">300 dpi (print)</option>
+              </select>
+            </label>
+            <label id="qualityOption" hidden>
+              Quality
+              <input id="qualityInput" type="number" min="30" max="100" step="1" value="92">
+            </label>
+            <label id="combineOption" class="check" hidden>
+              <input id="combineInput" type="checkbox">
+              Combine all files into one PDF
+            </label>
+          </div>
         </form>
 
         <div class="queue" aria-live="polite">
@@ -76,6 +100,7 @@
           <strong class="file-name"></strong>
           <span class="file-meta"></span>
         </div>
+        <button class="remove-file" type="button" title="Remove file" aria-label="Remove file">×</button>
       </li>
     </template>
 
@@ -90,6 +115,17 @@
     </template>
 
     <script src="../shared.js"></script>
+    <script src="../min-doc/vendor/pdfjs/pdf.min.js"></script>
+    <script>
+      // Browsers refuse to start a worker from a file:// page, so load the
+      // worker code here and let pdf.js run it on the main thread instead.
+      if (location.protocol === "file:") {
+        document.write('<script src="../min-doc/vendor/pdfjs/pdf.worker.min.js"><\/script>');
+      }
+    </script>
+    <script src="../min-doc/vendor/pdf-lib/pdf-lib.min.js"></script>
+    <script src="office.js"></script>
+    <script src="pdf-engine.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
