@@ -59,3 +59,12 @@ canvas { cursor:grab; }
 .edge:hover { background:rgba(14,118,109,.45); }
 body.rz-c, body.rz-c * { cursor:col-resize !important; user-select:none; } body.rz-r, body.rz-r * { cursor:row-resize !important; user-select:none; }
 #resetSizes { width:100%; margin-bottom:10px; }
+.guides { position:absolute; inset:0; pointer-events:none; z-index:3; overflow:visible; }
+.guide { position:absolute; border:0 dashed rgba(14,118,109,.75); }
+.guide.v { top:0; bottom:0; width:0; border-left-width:2px; transform:translateX(-1px); }
+.guide.h { left:0; right:0; height:0; border-top-width:2px; transform:translateY(-1px); }
+.guide span { position:absolute; padding:1px 6px; border-radius:9px; background:#0e766d; color:#fff; font-size:10px; font-weight:700; white-space:nowrap; opacity:.85; }
+.guide.v span { top:4px; left:5px; } .guide.h span { left:4px; top:4px; }
+.guide.on { border-style:solid; border-color:#ff9f1a; } .guide.on span { background:#ff9f1a; color:#000; opacity:1; }
+.rz-tip { position:absolute; padding:3px 8px; border-radius:6px; background:#17221f; color:#fff; font-size:11px; font-weight:600; white-space:nowrap; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+.rz-tip.v { top:-30px; transform:translateX(-50%); } .rz-tip.h { left:6px; transform:translateY(-130%); }

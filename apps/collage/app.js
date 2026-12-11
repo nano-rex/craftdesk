@@ -374,22 +374,47 @@
 
   // ---- resize columns / rows by dragging the edge between cells ----
   let resz = null;
+  const RZ_MIN = 0.15, SNAP_PX = 8;
   function startResize(axis, k, e, L) {
-    const n = axis === "c" ? L.g.U : L.g.V, arr = axis === "c" ? colW : rowH;
+    const n = axis === "c" ? L.g.U : L.g.V, arr = axis === "c" ? colW : rowH, unit = axis === "c" ? L.cw : L.ch;
     for (let i = 0; i < n; i++) if (arr[i] === undefined) arr[i] = 1;
-    resz = { axis, k, p0: axis === "c" ? e.clientX : e.clientY, w0: arr.slice(), unit: axis === "c" ? L.cw : L.ch, sc: Number(preview.dataset.sc) || 1 };
+    const sc = Number(preview.dataset.sc) || 1, w0 = arr.slice(), S = w0[k - 1] + w0[k];
+    const P = w0.slice(0, k - 1).reduce((p, q) => p + q, 0), name = axis === "c" ? "column" : "row";
+    // Suggested split points for the two neighbours: common fractions, sizes matching other columns/rows, default size.
+    const cands = [], add = (a, label) => {
+      if (a < RZ_MIN || a > S - RZ_MIN || cands.some(c => Math.abs(c.a - a) * unit * sc < 6)) return;
+      cands.push({ a, label });
+    };
+    [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4]].forEach(([p, q]) => add(S * p / q, `${p}/${q}`));
+    add(1, "default size");
+    w0.forEach((w, j) => { if (j !== k - 1 && j !== k) { add(w, `= ${name} ${j + 1}`); add(S - w, `= ${name} ${j + 1}`); } });
+    const pos = a => (L.s.pad + (P + a) * unit + (k - 1) * L.s.gap + L.s.gap / 2) * sc;
+    const gl = $("guides"); gl.textContent = "";
+    cands.forEach(c => {
+      const d = document.createElement("div"); d.className = "guide " + (axis === "c" ? "v" : "h");
+      d.style[axis === "c" ? "left" : "top"] = pos(c.a) + "px"; d.innerHTML = `<span>${c.label}</span>`; c.el = d; gl.appendChild(d);
+    });
+    const tip = document.createElement("div"); tip.className = "rz-tip"; gl.appendChild(tip);
+    resz = { axis, k, p0: axis === "c" ? e.clientX : e.clientY, w0, unit, sc, S, cands, pos, tip, name };
     document.body.classList.add(axis === "c" ? "rz-c" : "rz-r");
   }
   window.addEventListener("pointermove", e => {
     if (!resz) return;
-    const { axis, k, w0, unit, sc } = resz, MIN = 0.15;
-    let d = ((axis === "c" ? e.clientX : e.clientY) - resz.p0) / sc / unit;
-    d = clamp(d, -(w0[k - 1] - MIN), w0[k] - MIN);
-    const arr = w0.slice(); arr[k - 1] = w0[k - 1] + d; arr[k] = w0[k] - d;
+    const { axis, k, w0, unit, sc, S, cands, pos, tip, name } = resz;
+    let a = clamp(w0[k - 1] + ((axis === "c" ? e.clientX : e.clientY) - resz.p0) / sc / unit, RZ_MIN, S - RZ_MIN), hit = null;
+    if (!e.altKey) {                                        // snap to the nearest suggestion (hold Alt to move freely)
+      let best = SNAP_PX / (sc * unit);
+      for (const c of cands) if (Math.abs(c.a - a) < best) { best = Math.abs(c.a - a); hit = c; }
+      if (hit) a = hit.a;
+    }
+    const arr = w0.slice(); arr[k - 1] = a; arr[k] = S - a;
     if (axis === "c") colW = arr; else rowH = arr;
+    cands.forEach(c => c.el.classList.toggle("on", c === hit));
+    tip.textContent = `${name} ${k}: ${Math.round(a * unit)} px · ${name} ${k + 1}: ${Math.round((S - a) * unit)} px` + (hit ? ` · ${hit.label}` : "");
+    tip.style[axis === "c" ? "left" : "top"] = pos(a) + "px"; tip.className = "rz-tip " + (axis === "c" ? "v" : "h");
     render();
   });
-  window.addEventListener("pointerup", () => { if (resz) { resz = null; document.body.classList.remove("rz-c", "rz-r"); } });
+  window.addEventListener("pointerup", () => { if (resz) { resz = null; $("guides").textContent = ""; document.body.classList.remove("rz-c", "rz-r"); } });
 
   // ---- zoom & pan ----
   function zoomAt(factor, cx, cy) {
