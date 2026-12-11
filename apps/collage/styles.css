@@ -44,3 +44,4 @@ input[type=text] { display:block; width:100%; margin-top:4px; padding:6px 8px; b
 .ed-head button { flex:none; padding:4px 10px; }
 .editor .ghost { width:100%; }
 .ed-head button { width:auto !important; }
+.canvas-wrap.zoomed { padding:35vh 35vw; }

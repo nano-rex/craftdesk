@@ -231,7 +231,7 @@
     draw(preview, L, sc, sel);
     preview.dataset.sc = sc; preview.dataset.fit = fit; preview.dataset.cap = cap;
     $("zoomOut").textContent = Math.round(sc * 100) + "%";
-    wrap.classList.toggle("hand", hand); $("hand").classList.toggle("on", hand);
+    wrap.classList.toggle("hand", hand); wrap.classList.toggle("zoomed", zoomSc !== null); $("hand").classList.toggle("on", hand);
     if (editing >= 0) positionEditor();
     const outW = Math.round(L.W * L.k), outH = Math.round(L.H * L.k);
     const n = L.g.cells.length;
@@ -336,7 +336,8 @@
     wrap.scrollLeft += n.left + fx * n.width - cx; wrap.scrollTop += n.top + fy * n.height - cy;
   }
   const centre = () => { const r = wrap.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-  wrap.addEventListener("wheel", e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
+  // Plain wheel / two-finger scroll pans in every direction (native scrolling); Ctrl/Cmd + wheel or a pinch zooms.
+  wrap.addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); } }, { passive: false });
   $("zoomIn").onclick = () => zoomAt(1.25, ...centre());
   $("zoomMinus").onclick = () => zoomAt(0.8, ...centre());
   $("zoomFit").onclick = () => { zoomSc = null; render(); };
@@ -352,8 +353,9 @@
   });
   window.addEventListener("keyup", e => { if (e.code === "Space") { space = false; wrap.classList.toggle("hand", hand); } });
   wrap.addEventListener("pointerdown", e => {
-    if (!(e.button === 1 || (e.button === 0 && (space || hand)))) return;
-    e.preventDefault(); pan = { x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning");
+    const empty = e.button === 0 && (e.target !== preview || cellAt(e) < 0);   // drag the background / gaps to pan
+    if (!(e.button === 1 || (e.button === 0 && (space || hand)) || empty)) return;
+    down = null; e.preventDefault(); pan = { x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning");
   });
   wrap.addEventListener("pointermove", e => { if (pan) { wrap.scrollLeft = pan.l - (e.clientX - pan.x); wrap.scrollTop = pan.t - (e.clientY - pan.y); } });
   const endPan = () => { pan = null; wrap.classList.remove("panning"); };

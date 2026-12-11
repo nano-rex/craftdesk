@@ -64,8 +64,8 @@ python3 -m http.server 8000      # then open http://localhost:8000
   colour, background and bold options (whole label, first/last word, or words wrapped in `**…**`);
   **double-click any cell** to edit its label right on the preview (text, position, font, size,
   alignment, bold, colours, or hide it) so each cell can differ from the global style; labels
-  travel with their image when swapped. Zoom with the mouse wheel (or **− / + / Fit / 100%**,
-  keys `+` `-` `0`), pan with Space+drag, middle-drag, the **✋ Pan** button or the scrollbars;
+  travel with their image when swapped. Zoom with Ctrl+wheel or a pinch (or **− / + / Fit / 100%**,
+  keys `+` `-` `0`), scroll or two-finger swipe to pan in any direction, or drag the background, Space+drag, middle-drag or the **✋ Pan** button;
   **Download collage**.
 - **Weather report** — *Weather report* → pick a weather type and paint the days of the
   month on the wheel → **Export PDF** (or **Export JSON** to keep it, **Import JSON** to
