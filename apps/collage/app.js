@@ -16,6 +16,9 @@
       mode: $("sizeMode").value, fit: $("fit").value, fill: $("fill").value,
       fx: val("fx") / 100, fy: val("fy") / 100,
       layout: $("layout").value, hr: clamp(Math.round(val("hr")) || 1, 1, 20), hc: clamp(Math.round(val("hc")) || 1, 1, 20), fs: Math.round(val("fs")) || 2, fpos: $("fpos").value,
+      lbl: { src: $("lblSrc").value, pos: $("lblPos").value, font: $("lblFont").value, custom: $("lblCustom").value.trim().replace(/["\\]/g, ""), size: clamp(val("lblSize"), 6, 400),
+        align: $("lblAlign").value, bold: $("lblBold").value, italic: $("lblItalic").checked, upper: $("lblUpper").checked, color: $("lblColor").value,
+        bg: $("lblBg").value, bgOp: val("lblBgOp") / 100, lines: clamp(Math.round(val("lblLines")) || 1, 1, 6), pad: val("lblPad"), text: $("lblText").value.split("\n") },
       bg: $("bg").value, transparent: $("transparent").checked,
     };
   }
@@ -118,6 +121,60 @@
     c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
   }
 
+  // ---- labels ----
+  const FONTS = { sans: 'system-ui, "Segoe UI", Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: '"Courier New", ui-monospace, monospace',
+    rounded: '"Trebuchet MS", "Comic Sans MS", sans-serif', script: '"Brush Script MT", "Segoe Script", cursive', impact: 'Impact, "Arial Black", sans-serif' };
+  const fontStr = (lb, bold, size) => `${lb.italic ? "italic " : ""}${bold ? 700 : 400} ${size}px ${lb.custom ? `"${lb.custom}", ` : ""}${FONTS[lb.font]}`;
+
+  function labelFor(n, it, lb) {
+    if (lb.src === "file") return it.name.replace(/\.[^.]+$/, "");
+    if (lb.src === "number") return String(n + 1);
+    return lb.text[n] || "";
+  }
+
+  // Split a label into words, each flagged bold or not, according to the "bold" setting.
+  function labelWords(text, lb) {
+    const words = [];
+    if (lb.bold === "marked") {
+      let on = false;
+      text.split("**").forEach((part, i) => { if (i) on = !on; part.split(/\s+/).filter(Boolean).forEach(w => words.push({ t: w, b: on })); });
+    } else {
+      text.split(/\s+/).filter(Boolean).forEach(w => words.push({ t: w, b: lb.bold === "all" }));
+      if (lb.bold === "first" && words.length) words[0].b = true;
+      if (lb.bold === "last" && words.length) words[words.length - 1].b = true;
+    }
+    if (lb.upper) words.forEach(w => { w.t = w.t.toUpperCase(); });
+    return words;
+  }
+
+  function wrapLabel(c, text, lb, size, maxW, maxLines) {
+    const words = labelWords(text, lb), lines = [];
+    let cur = { runs: [], w: 0 };
+    const measure = (str, bold) => { c.font = fontStr(lb, bold, size); return c.measureText(str).width; };
+    for (const wd of words) {
+      const ww = measure(wd.t, wd.b), sp = cur.runs.length ? measure(" ", wd.b) : 0;
+      if (cur.runs.length && cur.w + sp + ww > maxW) { lines.push(cur); cur = { runs: [], w: 0 }; }
+      const lead = cur.runs.length ? measure(" ", wd.b) : 0;
+      cur.runs.push({ t: (lead ? " " : "") + wd.t, b: wd.b, w: lead + ww }); cur.w += lead + ww;
+    }
+    if (cur.runs.length) lines.push(cur);
+    if (lines.length > maxLines) {          // too long: keep the allowed lines and end with an ellipsis
+      lines.length = maxLines;
+      const last = lines[lines.length - 1], r = last.runs[last.runs.length - 1];
+      let tx = r.t; while (tx.length > 1 && last.w - r.w + measure(tx + "…", r.b) > maxW) tx = tx.slice(0, -1);
+      last.w += measure(tx + "…", r.b) - r.w; r.t = tx + "…"; r.w = measure(r.t, r.b);
+    }
+    return lines;
+  }
+
+  function drawLines(c, lines, lb, x, w, y, lh, size) {
+    c.fillStyle = lb.color; c.textBaseline = "middle"; c.textAlign = "left";
+    lines.forEach((ln, i) => {
+      let px = lb.align === "center" ? x + (w - ln.w) / 2 : lb.align === "right" ? x + w - ln.w : x;
+      for (const r of ln.runs) { c.font = fontStr(lb, r.b, size); c.fillText(r.t, px, y + lh * i + lh / 2); px += r.w; }
+    });
+  }
+
   // Draw the whole collage on `canvas` at scale `sc` (relative to the nominal size).
   function draw(canvas, L, sc) {
     const { s, cw, ch } = L;
@@ -130,13 +187,26 @@
       const idx = order[n];
       const R = rectOf(cell, s, cw, ch), x = R.x * sc, y = R.y * sc, w = R.w * sc, h = R.h * sc;
       if (idx < 0 || !items[idx]) { c.fillStyle = "rgba(128,128,128,.12)"; roundRect(c, x, y, w, h, s.rad * sc); c.fill(); return; }
-      const it = items[idx];
+      const it = items[idx], lb = s.lbl;
+      const text = lb.src === "none" ? null : labelFor(n, it, lb);
+      const size = lb.size * sc, pad = lb.pad * sc, lh = size * 1.25, outside = lb.pos === "above" || lb.pos === "below";
+      const lines = text === null ? [] : wrapLabel(c, text, lb, size, w - 2 * pad, outside ? lb.lines : 4);
+      const band = outside && text !== null ? Math.min(lb.lines * lh + 2 * pad, h * 0.6) : 0;
+      const iy = y + (lb.pos === "above" ? band : 0), ih = h - band;
       c.save(); roundRect(c, x, y, w, h, s.rad * sc); c.clip();
-      if (s.fit === "stretch") c.drawImage(it.img, x, y, w, h);
+      c.save(); c.beginPath(); c.rect(x, iy, w, ih); c.clip();
+      if (s.fit === "stretch") c.drawImage(it.img, x, iy, w, ih);
       else {
-        const k = s.fit === "cover" ? Math.max(w / it.w, h / it.h) : Math.min(w / it.w, h / it.h);
+        const k = s.fit === "cover" ? Math.max(w / it.w, ih / it.h) : Math.min(w / it.w, ih / it.h);
         const dw = it.w * k, dh = it.h * k;
-        c.drawImage(it.img, x + (w - dw) * s.fx, y + (h - dh) * s.fy, dw, dh);
+        c.drawImage(it.img, x + (w - dw) * s.fx, iy + (ih - dh) * s.fy, dw, dh);
+      }
+      c.restore();
+      if (text !== null && (lines.length || outside)) {
+        const blockH = lines.length * lh, boxH = outside ? band : blockH + 2 * pad;
+        const by = lb.pos === "above" ? y : lb.pos === "below" ? y + h - band : lb.pos === "top" ? y : lb.pos === "bottom" ? y + h - boxH : y + (h - boxH) / 2;
+        if (lb.bgOp > 0) { c.globalAlpha = lb.bgOp; c.fillStyle = lb.bg; c.fillRect(x, by, w, boxH); c.globalAlpha = 1; }
+        drawLines(c, lines, lb, x + pad, w - 2 * pad, by + (boxH - blockH) / 2, lh, size);
       }
       c.restore();
     });
@@ -164,6 +234,9 @@
       ["fxOut", "fx", v => v + "%"], ["fyOut", "fy", v => v + "%"], ["qOut", "quality", v => v + "%"]]) $(o).textContent = f($(i).value);
     $("optCell").hidden = s.mode !== "cell"; $("optImage").hidden = s.mode !== "image"; $("optTotal").hidden = s.mode !== "total";
     $("optFocus").hidden = s.fit === "stretch";
+    $("lblOpts").hidden = s.lbl.src === "none"; $("lblTextWrap").hidden = s.lbl.src !== "custom";
+    $("lblBandLines").hidden = !["above", "below"].includes(s.lbl.pos);
+    $("lblSizeOut").textContent = $("lblSize").value + " px"; $("lblBgOpOut").textContent = $("lblBgOp").value + "%"; $("lblPadOut").textContent = $("lblPad").value + " px";
     $("quality").disabled = $("format").value === "png";
   }
 

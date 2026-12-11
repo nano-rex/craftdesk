@@ -106,6 +106,56 @@
     </section>
 
     <section>
+      <h2>Labels</h2>
+      <label>Label text
+        <select id="lblSrc">
+          <option value="none">No labels</option>
+          <option value="file">File name</option>
+          <option value="number">Number (1, 2, 3…)</option>
+          <option value="custom">Custom text (one per line)</option>
+        </select>
+      </label>
+      <label id="lblTextWrap" hidden>One label per cell, in order (first line = first cell). Wrap words in **double asterisks** to bold them with "Marked" bold.
+        <textarea id="lblText" rows="5" placeholder="Beach **day**&#10;City **night**"></textarea>
+      </label>
+      <div id="lblOpts" hidden>
+        <label>Position
+          <select id="lblPos">
+            <option value="bottom">Inside the cell · bottom</option>
+            <option value="center">Inside the cell · centre</option>
+            <option value="top">Inside the cell · top</option>
+            <option value="below">Outside · beneath the image</option>
+            <option value="above">Outside · above the image</option>
+          </select>
+        </label>
+        <label id="lblBandLines">Reserved lines for outside labels <input id="lblLines" type="number" min="1" max="6" value="1"></label>
+        <div class="row">
+          <label>Font
+            <select id="lblFont"><option value="sans">Sans-serif</option><option value="serif">Serif</option><option value="mono">Monospace</option><option value="rounded">Rounded</option><option value="script">Script</option><option value="impact">Impact</option></select>
+          </label>
+          <label>Alignment
+            <select id="lblAlign"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select>
+          </label>
+        </div>
+        <label>Or an installed font name <input id="lblCustom" type="text" placeholder="e.g. Verdana"></label>
+        <label>Font size <output id="lblSizeOut"></output><input id="lblSize" type="range" min="8" max="150" value="28"></label>
+        <label>Bold
+          <select id="lblBold"><option value="none">Nothing</option><option value="all">Whole label</option><option value="first">First word</option><option value="last">Last word</option><option value="marked">Marked with **…**</option></select>
+        </label>
+        <div class="row">
+          <label class="check"><input id="lblItalic" type="checkbox"> Italic</label>
+          <label class="check"><input id="lblUpper" type="checkbox"> UPPERCASE</label>
+        </div>
+        <div class="row">
+          <label>Text colour<input id="lblColor" type="color" value="#ffffff"></label>
+          <label>Label background<input id="lblBg" type="color" value="#000000"></label>
+        </div>
+        <label>Background opacity <output id="lblBgOpOut"></output><input id="lblBgOp" type="range" min="0" max="100" value="55"></label>
+        <label>Padding <output id="lblPadOut"></output><input id="lblPad" type="range" min="0" max="60" value="10"></label>
+      </div>
+    </section>
+
+    <section>
       <h2>Background &amp; export</h2>
       <div class="row">
         <label>Background<input id="bg" type="color" value="#ffffff"></label>
