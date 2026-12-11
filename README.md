@@ -58,8 +58,7 @@ python3 -m http.server 8000      # then open http://localhost:8000
   signature image, **Save** → `<name>-edited.pdf`.
 - **Make a collage** — *Image collage* → drop images → pick a **Layout** (grid, wide image on top/bottom/both, tall image left/right, a featured 2×2 image, two wide images on top, justified rows, or masonry columns that keep each image's shape) → set **Columns × Rows** (4 × 8 = 32 cells; the wide/tall image is sized in grid rows/columns) →
   drag the **Margin** slider; **Collage size** picks each cell's size, the images' own size, or a total
-  size; **Place each image** crops to fill, fits whole, or stretches; drag a cell onto another to
-  swap; **Labels** adds a caption to every image (file name, number, or your own text, one per line)
+  size; **Place each image** crops to fill, fits whole, or stretches; **Labels** adds a caption to every image (file name, number, or your own text, one per line)
   inside the cell (top/centre/bottom) or outside it (above/beneath), with font, size, alignment,
   colour, background and bold options (whole label, first/last word, or words wrapped in `**…**`);
   **click any cell, or its ⋯ button,** to open its settings menu on the preview: image (fit, crop focus, zoom, rotate,
