@@ -5,6 +5,10 @@
   let order = [];          // cell index -> item index (or -1), may be user-swapped
   let manual = null;       // manual cell overrides after swaps
   const preview = $("preview"), wrap = $("wrap");
+  let cellLbl = {};        // per-cell label overrides, keyed by cell position: {own, hide, pos, font, size, ...}
+  let sel = -1;            // selected cell (outlined in the preview only)
+  let zoomSc = null;       // null = fit to window, else absolute preview scale
+  let hand = false;        // left-drag pans instead of swapping
 
   const val = id => Number($(id).value);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -176,7 +180,7 @@
   }
 
   // Draw the whole collage on `canvas` at scale `sc` (relative to the nominal size).
-  function draw(canvas, L, sc) {
+  function draw(canvas, L, sc, selIdx = -1) {
     const { s, cw, ch } = L;
     const W = Math.max(1, Math.round(L.W * sc)), H = Math.max(1, Math.round(L.H * sc));
     canvas.width = W; canvas.height = H;
@@ -187,8 +191,8 @@
       const idx = order[n];
       const R = rectOf(cell, s, cw, ch), x = R.x * sc, y = R.y * sc, w = R.w * sc, h = R.h * sc;
       if (idx < 0 || !items[idx]) { c.fillStyle = "rgba(128,128,128,.12)"; roundRect(c, x, y, w, h, s.rad * sc); c.fill(); return; }
-      const it = items[idx], lb = s.lbl;
-      const text = lb.src === "none" ? null : labelFor(n, it, lb);
+      const it = items[idx], ov = cellLbl[n] || {}, lb = { ...s.lbl, ...ov };
+      const text = ov.hide ? null : ov.own !== undefined ? ov.own : s.lbl.src === "none" ? null : labelFor(n, it, s.lbl);
       const size = lb.size * sc, pad = lb.pad * sc, lh = size * 1.25, outside = lb.pos === "above" || lb.pos === "below";
       const lines = text === null ? [] : wrapLabel(c, text, lb, size, w - 2 * pad, outside ? lb.lines : 4);
       const band = outside && text !== null ? Math.min(lb.lines * lh + 2 * pad, h * 0.6) : 0;
@@ -210,15 +214,25 @@
       }
       c.restore();
     });
+    if (selIdx >= 0 && L.g.cells[selIdx]) {
+      const R = rectOf(L.g.cells[selIdx], s, cw, ch);
+      c.save(); c.lineWidth = 2; c.strokeStyle = "#0e766d"; c.setLineDash([8, 5]); c.strokeRect(R.x * sc + 1, R.y * sc + 1, R.w * sc - 2, R.h * sc - 2);
+      c.strokeStyle = "#fff"; c.lineDashOffset = 6.5; c.strokeRect(R.x * sc + 1, R.y * sc + 1, R.w * sc - 2, R.h * sc - 2); c.restore();
+    }
   }
 
   function render() {
     const L = layout(), { s } = L;
     assignCells(s, L.g);
     const maxW = Math.max(200, wrap.clientWidth - 40), maxH = Math.max(200, wrap.clientHeight - 40);
-    const sc = Math.min(maxW / L.W, maxH / L.H, 1);
-    draw(preview, L, sc);
-    preview.dataset.sc = sc;
+    const fit = Math.min(maxW / L.W, maxH / L.H, 1);
+    const cap = Math.min(4, 12000 / L.W, 12000 / L.H, Math.sqrt(64e6 / (L.W * L.H)));
+    const sc = zoomSc === null ? fit : clamp(zoomSc, Math.min(0.02, fit), Math.max(cap, fit));
+    draw(preview, L, sc, sel);
+    preview.dataset.sc = sc; preview.dataset.fit = fit; preview.dataset.cap = cap;
+    $("zoomOut").textContent = Math.round(sc * 100) + "%";
+    wrap.classList.toggle("hand", hand); $("hand").classList.toggle("on", hand);
+    if (editing >= 0) positionEditor();
     const outW = Math.round(L.W * L.k), outH = Math.round(L.H * L.k);
     const n = L.g.cells.length;
     $("cellInfo").textContent = `${n} images (${L.W} × ${L.H} px nominal)` + (items.length > n ? ` · ${items.length - n} extra image(s) not used` : "");
@@ -264,14 +278,15 @@
   }
 
   // controls
-  document.querySelectorAll("input,select").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => { if (["cols", "rows", "fill", "layout", "hr", "hc", "fs", "fpos"].includes(el.id)) manual = null; render(); }); });
+  document.querySelectorAll(".panel input, .panel select, .panel textarea").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => { if (["cols", "rows", "fill", "layout", "hr", "hc", "fs", "fpos"].includes(el.id)) manual = null; render(); }); });
   $("files").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
-  $("clear").onclick = () => { items.forEach(i => URL.revokeObjectURL(i.url)); items = []; manual = null; renderThumbs(); render(); };
+  $("clear").onclick = () => { items.forEach(i => URL.revokeObjectURL(i.url)); items = []; manual = null; cellLbl = {}; sel = -1; closeEditor(); renderThumbs(); render(); };
   $("shuffle").onclick = () => {
     const s = settings(); assignCells(s, geom(s));
-    const a = order.slice();
-    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-    manual = a; render();
+    const p = order.map((_, i) => i);    // permutation of cell positions; labels travel with their image
+    for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+    const nl = {}; p.forEach((src, i) => { if (cellLbl[src]) nl[i] = cellLbl[src]; });
+    manual = p.map(i => order[i]); cellLbl = nl; closeEditor(); render();
   };
   const drop = $("drop");
   ["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
@@ -289,12 +304,97 @@
       const r = rectOf(k, s, cw, ch);
       return px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h;
     });  }
-  preview.addEventListener("pointerdown", e => { from = cellAt(e); });
+  let down = null, pan = null, space = false;
+  preview.addEventListener("pointerdown", e => {
+    if (pan || e.button > 1) return;
+    if (e.button === 1 || space || hand) return;          // handled by the pan code on the wrapper
+    down = { cell: cellAt(e), x: e.clientX, y: e.clientY };
+  });
   window.addEventListener("pointerup", e => {
-    if (from < 0) return;
+    if (!down) return;
+    const d = down; down = null;
+    if (d.cell < 0) { sel = -1; render(); return; }
     const to = e.target === preview ? cellAt(e) : -1;
-    if (to >= 0 && to !== from) { manual = order.slice(); [manual[from], manual[to]] = [manual[to], manual[from]]; render(); }
-    from = -1;
+    const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4;
+    if (!moved) { sel = d.cell; render(); return; }
+    if (to >= 0 && to !== d.cell) {
+      manual = order.slice(); [manual[d.cell], manual[to]] = [manual[to], manual[d.cell]];
+      const a = cellLbl[d.cell], b = cellLbl[to]; delete cellLbl[d.cell]; delete cellLbl[to];
+      if (a) cellLbl[to] = a; if (b) cellLbl[d.cell] = b;
+      sel = to; closeEditor(); render();
+    }
+  });
+
+  // ---- zoom & pan ----
+  function zoomAt(factor, cx, cy) {
+    const r = preview.getBoundingClientRect(), cur = Number(preview.dataset.sc) || 1;
+    const fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+    const fit = Number(preview.dataset.fit), cap = Number(preview.dataset.cap);
+    zoomSc = clamp(cur * factor, Math.min(0.02, fit), Math.max(cap, fit));
+    render();
+    const n = preview.getBoundingClientRect();
+    wrap.scrollLeft += n.left + fx * n.width - cx; wrap.scrollTop += n.top + fy * n.height - cy;
+  }
+  const centre = () => { const r = wrap.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  wrap.addEventListener("wheel", e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
+  $("zoomIn").onclick = () => zoomAt(1.25, ...centre());
+  $("zoomMinus").onclick = () => zoomAt(0.8, ...centre());
+  $("zoomFit").onclick = () => { zoomSc = null; render(); };
+  $("zoom100").onclick = () => { zoomSc = 1; render(); };
+  $("hand").onclick = () => { hand = !hand; render(); };
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+  window.addEventListener("keydown", e => {
+    if (e.code === "Space" && !typing()) { space = true; wrap.classList.add("hand"); e.preventDefault(); }
+    else if (e.key === "Escape") { closeEditor(); sel = -1; render(); }
+    else if (!typing() && (e.key === "+" || e.key === "=")) $("zoomIn").click();
+    else if (!typing() && e.key === "-") $("zoomMinus").click();
+    else if (!typing() && e.key === "0") $("zoomFit").click();
+  });
+  window.addEventListener("keyup", e => { if (e.code === "Space") { space = false; wrap.classList.toggle("hand", hand); } });
+  wrap.addEventListener("pointerdown", e => {
+    if (!(e.button === 1 || (e.button === 0 && (space || hand)))) return;
+    e.preventDefault(); pan = { x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning");
+  });
+  wrap.addEventListener("pointermove", e => { if (pan) { wrap.scrollLeft = pan.l - (e.clientX - pan.x); wrap.scrollTop = pan.t - (e.clientY - pan.y); } });
+  const endPan = () => { pan = null; wrap.classList.remove("panning"); };
+  wrap.addEventListener("pointerup", endPan); wrap.addEventListener("pointercancel", endPan);
+  wrap.addEventListener("scroll", () => { if (editing >= 0) positionEditor(); });
+
+  // ---- per-cell label editor (double-click a cell) ----
+  let editing = -1;
+  const ED = { own: "ceText", hide: "ceHide", pos: "cePos", font: "ceFont", size: "ceSize", align: "ceAlign", bold: "ceBold", italic: "ceItalic", upper: "ceUpper", color: "ceColor", bg: "ceBg", bgOp: "ceBgOp" };
+  function effective(n) {
+    const L = layout(); assignCells(L.s, L.g);
+    const ov = cellLbl[n] || {}, lb = { ...L.s.lbl, ...ov }, it = items[order[n]];
+    const own = ov.own !== undefined ? ov.own : it ? labelFor(n, it, L.s.lbl) : "";
+    return { lb, own, hide: !!ov.hide, ov };
+  }
+  function fillEditor() {
+    const { lb, own, hide, ov } = effective(editing);
+    $("ceText").value = own; $("ceHide").checked = hide; $("cePos").value = lb.pos; $("ceFont").value = lb.font; $("ceSize").value = lb.size;
+    $("ceAlign").value = lb.align; $("ceBold").value = lb.bold; $("ceItalic").checked = lb.italic; $("ceUpper").checked = lb.upper;
+    $("ceColor").value = lb.color; $("ceBg").value = lb.bg; $("ceBgOp").value = Math.round(lb.bgOp * 100);
+    $("ceSizeOut").textContent = lb.size + " px"; $("ceBgOpOut").textContent = Math.round(lb.bgOp * 100) + "%";
+    $("ceTitle").textContent = `Cell ${editing + 1}` + (Object.keys(ov).length ? " · custom" : "");
+  }
+  function positionEditor() {
+    const L = layout(), cell = L.g.cells[editing], ed = $("cellEditor");
+    if (!cell) return closeEditor();
+    const sc = Number(preview.dataset.sc) || 1, pr = preview.getBoundingClientRect(), R = rectOf(cell, L.s, L.cw, L.ch);
+    const x0 = pr.left + R.x * sc, x1 = x0 + R.w * sc, y0 = pr.top + R.y * sc, w = ed.offsetWidth || 270, h = ed.offsetHeight || 380;
+    let left = x1 + 10; if (left + w > innerWidth - 8) left = x0 - w - 10; if (left < 8) left = clamp(x0 + 10, 8, innerWidth - w - 8);
+    ed.style.left = left + "px"; ed.style.top = clamp(y0, 8, Math.max(8, innerHeight - h - 8)) + "px";
+  }
+  function openEditor(n) { editing = n; sel = n; $("cellEditor").hidden = false; fillEditor(); render(); positionEditor(); $("ceText").focus(); }
+  function closeEditor() { editing = -1; $("cellEditor").hidden = true; }
+  preview.addEventListener("dblclick", e => { const n = cellAt(e); if (n >= 0 && order[n] >= 0) openEditor(n); });
+  $("ceClose").onclick = () => { closeEditor(); render(); };
+  $("ceReset").onclick = () => { delete cellLbl[editing]; fillEditor(); render(); };
+  for (const [key, id] of Object.entries(ED)) $(id).addEventListener("input", () => {
+    const el = $(id), ov = cellLbl[editing] || (cellLbl[editing] = {});
+    ov[key] = el.type === "checkbox" ? el.checked : el.type === "range" ? (key === "bgOp" ? Number(el.value) / 100 : Number(el.value)) : el.value;
+    $("ceSizeOut").textContent = $("ceSize").value + " px"; $("ceBgOpOut").textContent = $("ceBgOp").value + "%";
+    $("ceTitle").textContent = `Cell ${editing + 1} · custom`; render();
   });
 
   $("download").onclick = () => {
@@ -302,7 +402,7 @@
     const c = document.createElement("canvas");
     const fmt = $("format").value;
     if (fmt === "jpeg" && L.s.transparent) { /* JPEG has no alpha: paint background */ L.s = { ...L.s, transparent: false }; }
-    draw(c, L, L.k);
+    draw(c, L, L.k, -1);
     c.toBlob(b => {
       if (!b) { alert("The browser could not create an image this large. Try a smaller size."); return; }
       const a = document.createElement("a"); a.href = URL.createObjectURL(b);

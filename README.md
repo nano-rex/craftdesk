@@ -62,6 +62,10 @@ python3 -m http.server 8000      # then open http://localhost:8000
   swap; **Labels** adds a caption to every image (file name, number, or your own text, one per line)
   inside the cell (top/centre/bottom) or outside it (above/beneath), with font, size, alignment,
   colour, background and bold options (whole label, first/last word, or words wrapped in `**…**`);
+  **double-click any cell** to edit its label right on the preview (text, position, font, size,
+  alignment, bold, colours, or hide it) so each cell can differ from the global style; labels
+  travel with their image when swapped. Zoom with the mouse wheel (or **− / + / Fit / 100%**,
+  keys `+` `-` `0`), pan with Space+drag, middle-drag, the **✋ Pan** button or the scrollbars;
   **Download collage**.
 - **Weather report** — *Weather report* → pick a weather type and paint the days of the
   month on the wheel → **Export PDF** (or **Export JSON** to keep it, **Import JSON** to

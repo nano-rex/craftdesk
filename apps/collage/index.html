@@ -173,9 +173,35 @@
   </aside>
 
   <main class="stage">
-    <div class="stage-bar"><span id="status">Add some images to begin.</span><span class="hint">Drag one cell onto another to swap them.</span></div>
+    <div class="stage-bar">
+      <span id="status">Add some images to begin.</span>
+      <span class="hint">Wheel = zoom · Space/middle-drag = pan · drag a cell to swap · double-click a cell to edit its label</span>
+      <span class="zoombar">
+        <button id="zoomMinus" class="ghost" title="Zoom out (-)">−</button><output id="zoomOut">100%</output><button id="zoomIn" class="ghost" title="Zoom in (+)">+</button>
+        <button id="zoomFit" class="ghost" title="Fit to window (0)">Fit</button><button id="zoom100" class="ghost" title="Actual size">100%</button>
+        <button id="hand" class="ghost" title="Left-drag pans instead of swapping">✋ Pan</button>
+      </span>
+    </div>
     <div class="canvas-wrap" id="wrap"><canvas id="preview"></canvas></div>
   </main>
+</div>
+<div id="cellEditor" class="editor" hidden>
+  <div class="ed-head"><strong id="ceTitle">Cell</strong><button id="ceClose" class="ghost">Done</button></div>
+  <label>Label text <textarea id="ceText" rows="2" placeholder="Use **bold** markers with Marked bold"></textarea></label>
+  <label class="check"><input id="ceHide" type="checkbox"> Hide this label</label>
+  <label>Position
+    <select id="cePos"><option value="bottom">Inside · bottom</option><option value="center">Inside · centre</option><option value="top">Inside · top</option><option value="below">Outside · beneath</option><option value="above">Outside · above</option></select>
+  </label>
+  <div class="row">
+    <label>Font<select id="ceFont"><option value="sans">Sans-serif</option><option value="serif">Serif</option><option value="mono">Monospace</option><option value="rounded">Rounded</option><option value="script">Script</option><option value="impact">Impact</option></select></label>
+    <label>Align<select id="ceAlign"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select></label>
+  </div>
+  <label>Size <output id="ceSizeOut"></output><input id="ceSize" type="range" min="8" max="150" value="28"></label>
+  <label>Bold<select id="ceBold"><option value="none">Nothing</option><option value="all">Whole label</option><option value="first">First word</option><option value="last">Last word</option><option value="marked">Marked with **…**</option></select></label>
+  <div class="row"><label class="check"><input id="ceItalic" type="checkbox"> Italic</label><label class="check"><input id="ceUpper" type="checkbox"> UPPERCASE</label></div>
+  <div class="row"><label>Text<input id="ceColor" type="color"></label><label>Background<input id="ceBg" type="color"></label></div>
+  <label>Background opacity <output id="ceBgOpOut"></output><input id="ceBgOp" type="range" min="0" max="100" value="55"></label>
+  <button id="ceReset" class="ghost">Reset to the global label style</button>
 </div>
 <script src="app.js"></script>
 </body>
