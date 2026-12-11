@@ -242,9 +242,14 @@
       b.addEventListener("pointerdown", e => e.stopPropagation());
       b.addEventListener("click", e => { e.stopPropagation(); openEditor(n); });
       bx.appendChild(b);
+      const g = document.createElement("button");   // grip: drag onto another cell to swap
+      g.className = "cell-btn grip"; g.textContent = "✥"; g.title = "Drag onto another cell to swap them";
+      g.style.left = ((R.x + R.w) * sc - 68) + "px"; g.style.top = (R.y * sc + 6) + "px";
+      g.addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); startSwap(n); });
+      bx.appendChild(g);
     });
     $("zoomOut").textContent = Math.round(sc * 100) + "%";
-    wrap.classList.toggle("hand", hand); wrap.classList.toggle("zoomed", zoomSc !== null); $("hand").classList.toggle("on", hand);
+    wrap.classList.toggle("hand", hand); wrap.classList.toggle("zoomed", zoomSc !== null);
     if (editing >= 0) positionEditor();
     const outW = Math.round(L.W * L.k), outH = Math.round(L.H * L.k);
     const n = L.g.cells.length;
@@ -317,25 +322,25 @@
       const r = rectOf(k, s, cw, ch);
       return px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h;
     });  }
-  let down = null, pan = null, space = false;
-  preview.addEventListener("pointerdown", e => {
-    if (pan || e.button > 1) return;
-    if (e.button === 1 || space || hand) return;          // handled by the pan code on the wrapper
-    down = { cell: cellAt(e), x: e.clientX, y: e.clientY };
+  let pan = null, space = false, swap = null;
+  // Swapping: drag a cell's ✥ grip (or Shift+drag the cell) onto another cell. Any other drag pans.
+  function startSwap(n) { swap = { from: n }; sel = n; document.body.classList.add("swapping"); }
+  preview.addEventListener("pointerdown", e => { if (e.button === 0 && e.shiftKey) { const n = cellAt(e); if (n >= 0) startSwap(n); } });
+  window.addEventListener("pointermove", e => {
+    if (!swap) return;
+    const n = cellAt(e);
+    if (n !== swap.hover) { swap.hover = n; const L = layout(); assignCells(L.s, L.g); draw(preview, L, Number(preview.dataset.sc) || 1, n >= 0 ? n : swap.from); }
   });
   window.addEventListener("pointerup", e => {
-    if (!down) return;
-    const d = down; down = null;
-    if (d.cell < 0) { sel = -1; render(); return; }
-    const to = e.target === preview ? cellAt(e) : -1;
-    const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4;
-    if (!moved) { openEditor(d.cell); return; }
-    if (to >= 0 && to !== d.cell) {
-      manual = order.slice(); [manual[d.cell], manual[to]] = [manual[to], manual[d.cell]];
-      const a = cellLbl[d.cell], b = cellLbl[to]; delete cellLbl[d.cell]; delete cellLbl[to];
-      if (a) cellLbl[to] = a; if (b) cellLbl[d.cell] = b;
-      sel = to; closeEditor(); render();
+    if (!swap) return;
+    const from = swap.from, to = cellAt(e); swap = null; document.body.classList.remove("swapping");
+    if (to >= 0 && to !== from) {
+      manual = order.slice(); [manual[from], manual[to]] = [manual[to], manual[from]];
+      const a = cellLbl[from], b = cellLbl[to]; delete cellLbl[from]; delete cellLbl[to];
+      if (a) cellLbl[to] = a; if (b) cellLbl[from] = b;
+      sel = to; closeEditor();
     }
+    render();
   });
 
   // ---- zoom & pan ----
@@ -355,7 +360,6 @@
   $("zoomMinus").onclick = () => zoomAt(0.8, ...centre());
   $("zoomFit").onclick = () => { zoomSc = null; render(); };
   $("zoom100").onclick = () => { zoomSc = 1; render(); };
-  $("hand").onclick = () => { hand = !hand; render(); };
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
   window.addEventListener("keydown", e => {
     if (e.code === "Space" && !typing()) { space = true; wrap.classList.add("hand"); e.preventDefault(); }
@@ -366,12 +370,13 @@
   });
   window.addEventListener("keyup", e => { if (e.code === "Space") { space = false; wrap.classList.toggle("hand", hand); } });
   wrap.addEventListener("pointerdown", e => {
-    const empty = e.button === 0 && (e.target !== preview || cellAt(e) < 0);   // drag the background / gaps to pan
-    if (!(e.button === 1 || (e.button === 0 && (space || hand)) || empty)) return;
-    down = null; e.preventDefault(); pan = { bg: empty && !space && !hand, x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning");
+    if (swap || !(e.button === 1 || (e.button === 0 && !e.shiftKey))) return;   // left or middle drag anywhere pans
+    e.preventDefault(); pan = { click: e.button === 0 && !space, x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning");
   });
   wrap.addEventListener("pointermove", e => { if (pan) { if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 4) pan.moved = true; wrap.scrollLeft = pan.l - (e.clientX - pan.x); wrap.scrollTop = pan.t - (e.clientY - pan.y); } });
-  const endPan = e => { if (pan && !pan.moved && pan.bg && e.type === "pointerup") { closeEditor(); sel = -1; render(); } pan = null; wrap.classList.remove("panning"); };
+  const endPan = e => { if (pan && !pan.moved && pan.click && e.type === "pointerup") {   // a click (no drag): open the cell's menu, or deselect
+      const n = cellAt(e); if (n >= 0) openEditor(n); else { closeEditor(); sel = -1; render(); }
+    } pan = null; wrap.classList.remove("panning"); };
   wrap.addEventListener("pointerup", endPan); wrap.addEventListener("pointercancel", endPan);
   wrap.addEventListener("scroll", () => { if (editing >= 0) positionEditor(); });
 

@@ -51,3 +51,6 @@ input[type=text] { display:block; width:100%; margin-top:4px; padding:6px 8px; b
 .cell-btns { position:absolute; inset:0; pointer-events:none; }
 .cell-btn { position:absolute; width:28px; height:28px; padding:0; border-radius:50%; pointer-events:auto; background:rgba(20,30,28,.62); color:#fff; font-size:17px; line-height:26px; border:1.5px solid rgba(255,255,255,.85); box-shadow:0 1px 4px rgba(0,0,0,.4); opacity:.85; }
 .cell-btn:hover, .cell-btn.on { opacity:1; background:#0e766d; }
+.grip { cursor:grab; font-size:15px; }
+body.swapping, body.swapping * { cursor:grabbing !important; user-select:none; }
+canvas { cursor:grab; }

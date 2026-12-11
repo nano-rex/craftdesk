@@ -66,7 +66,8 @@ python3 -m http.server 8000      # then open http://localhost:8000
   replace the image, empty the cell) and label (text, position, font, size, alignment, bold,
   colours, or hide it), so each cell can differ from the global style; these
   settings travel with their image when swapped. Zoom with Ctrl+wheel or a pinch (or **− / + / Fit / 100%**,
-  keys `+` `-` `0`), scroll or two-finger swipe to pan in any direction, or drag the background, Space+drag, middle-drag or the **✋ Pan** button;
+  keys `+` `-` `0`), drag anywhere on the page (or scroll / two-finger swipe) to pan in any direction; a click without
+  dragging opens the cell menu; swap two cells by dragging a cell's **✥** grip (or Shift+drag the cell) onto another;
   **Download collage**.
 - **Weather report** — *Weather report* → pick a weather type and paint the days of the
   month on the wheel → **Export PDF** (or **Export JSON** to keep it, **Import JSON** to
