@@ -5,6 +5,7 @@ A static, browser-only workspace combining four local tools:
 - **Project planner**: Gantt timeline with dependencies, undo/redo, autosave, JSON, PNG, and PDF export.
 - **File converter**: PDF to text/Markdown/HTML/DOCX/XLSX/CSV/JSON/PPTX/images, images to PDF, DOCX/XLSX/PPTX reading, CSV/JSON/XLSX, text to PDF/DOCX, audio to WAV.
 - **PDF editor**: view, annotate, fill, merge, rearrange, and save PDFs with vendored PDF.js and pdf-lib.
+- **Image collage**: arrange images in an X × Y grid (e.g. 4 × 8 = 32) with margin, border and corner-radius sliders, crop/fit/stretch, size from cell, image or total, PNG/JPEG/WebP export.
 - **Weather report**: paint daily observations and export PNG, PDF, or JSON.
 
 No backend server, account, CDN, upload, or network request is required at runtime. Open `index.html` directly or serve this directory with any static file server.
@@ -55,6 +56,10 @@ python3 -m http.server 8000      # then open http://localhost:8000
   - Not possible offline: legacy DOC/XLS/PPT, video, MP3 encoding.
 - **Fill and sign a PDF** — *PDF editor* → **Open** a form, type into its fields, place a
   signature image, **Save** → `<name>-edited.pdf`.
+- **Make a collage** — *Image collage* → drop images → set **Columns × Rows** (4 × 8 = 32 cells) →
+  drag the **Margin** slider; **Collage size** picks each cell's size, the images' own size, or a total
+  size; **Place each image** crops to fill, fits whole, or stretches; drag a cell onto another to
+  swap; **Download collage**.
 - **Weather report** — *Weather report* → pick a weather type and paint the days of the
   month on the wheel → **Export PDF** (or **Export JSON** to keep it, **Import JSON** to
   continue later).

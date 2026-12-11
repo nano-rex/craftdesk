@@ -4,6 +4,7 @@ const apps = {
   gantt: { title: "Project planner", kicker: "TIMELINES", src: "apps/gantt/gantt.html" },
   converter: { title: "File converter", kicker: "LOCAL FORMATS", src: "apps/converter/index.html" },
   "min-doc": { title: "PDF editor", kicker: "DOCUMENTS", src: "apps/min-doc/index.html" },
+  collage: { title: "Image collage", kicker: "IMAGES", src: "apps/collage/index.html" },
   weather: { title: "Weather report", kicker: "OBSERVATIONS", src: "apps/weather/index.html" }
 };
 const intro = document.querySelector("#intro");

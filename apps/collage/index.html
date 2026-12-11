@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image Collage</title>
+<link rel="stylesheet" href="../shared.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="panel">
+    <section>
+      <h2>Images <span id="imgCount" class="badge">0</span></h2>
+      <div id="drop" class="drop">Drop images here or <label class="link">browse<input id="files" type="file" accept="image/*" multiple hidden></label></div>
+      <div class="row">
+        <button id="shuffle" class="ghost">Shuffle</button>
+        <button id="clear" class="ghost">Clear all</button>
+      </div>
+      <div id="thumbs" class="thumbs"></div>
+    </section>
+
+    <section>
+      <h2>Grid</h2>
+      <div class="row">
+        <label>Columns (X)<input id="cols" type="number" min="1" max="50" value="4"></label>
+        <span class="x">×</span>
+        <label>Rows (Y)<input id="rows" type="number" min="1" max="50" value="8"></label>
+      </div>
+      <p class="hint" id="cellInfo"></p>
+      <label>If there are fewer images than cells
+        <select id="fill">
+          <option value="repeat">Repeat images</option>
+          <option value="empty">Leave cells empty</option>
+        </select>
+      </label>
+    </section>
+
+    <section>
+      <h2>Spacing</h2>
+      <label>Margin between images <output id="gapOut"></output><input id="gap" type="range" min="0" max="100" value="8"></label>
+      <label>Outer border <output id="padOut"></output><input id="pad" type="range" min="0" max="200" value="8"></label>
+      <label>Corner radius <output id="radOut"></output><input id="rad" type="range" min="0" max="100" value="0"></label>
+    </section>
+
+    <section>
+      <h2>Image size</h2>
+      <label>Collage size
+        <select id="sizeMode">
+          <option value="cell">Set each cell size</option>
+          <option value="image">Use image size</option>
+          <option value="total">Set total size</option>
+        </select>
+      </label>
+      <div id="optCell" class="row">
+        <label>Cell width<input id="cellW" type="number" min="10" max="4000" value="400"></label>
+        <span class="x">×</span>
+        <label>Cell height<input id="cellH" type="number" min="10" max="4000" value="400"></label>
+      </div>
+      <label id="optImage" hidden>Take the size from
+        <select id="imgSize">
+          <option value="first">First image</option>
+          <option value="largest">Largest image</option>
+          <option value="smallest">Smallest image</option>
+          <option value="average">Average of all images</option>
+        </select>
+      </label>
+      <div id="optTotal" class="row" hidden>
+        <label>Total width<input id="totW" type="number" min="50" max="16000" value="1600"></label>
+        <span class="x">×</span>
+        <label>Total height<input id="totH" type="number" min="50" max="16000" value="2400"></label>
+      </div>
+      <label>Place each image
+        <select id="fit">
+          <option value="cover">Crop to fill the cell</option>
+          <option value="contain">Fit whole image (no crop)</option>
+          <option value="stretch">Stretch to the cell</option>
+        </select>
+      </label>
+      <div id="optFocus" class="row">
+        <label>Crop focus X <output id="fxOut"></output><input id="fx" type="range" min="0" max="100" value="50"></label>
+        <label>Crop focus Y <output id="fyOut"></output><input id="fy" type="range" min="0" max="100" value="50"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Background &amp; export</h2>
+      <div class="row">
+        <label>Background<input id="bg" type="color" value="#ffffff"></label>
+        <label class="check"><input id="transparent" type="checkbox"> Transparent</label>
+      </div>
+      <div class="row">
+        <label>Format
+          <select id="format"><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select>
+        </label>
+        <label>Quality <output id="qOut"></output><input id="quality" type="range" min="30" max="100" value="92"></label>
+      </div>
+      <button id="download">Download collage</button>
+      <p class="hint" id="sizeInfo"></p>
+    </section>
+  </aside>
+
+  <main class="stage">
+    <div class="stage-bar"><span id="status">Add some images to begin.</span><span class="hint">Drag one cell onto another to swap them.</span></div>
+    <div class="canvas-wrap" id="wrap"><canvas id="preview"></canvas></div>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
