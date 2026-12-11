@@ -175,7 +175,7 @@
   <main class="stage">
     <div class="stage-bar">
       <span id="status">Add some images to begin.</span>
-      <span class="hint">Scroll = pan · Ctrl+wheel/pinch = zoom · drag the background (or Space+drag) = pan · drag a cell to swap · double-click a cell to edit its label</span>
+      <span class="hint">Scroll = pan · Ctrl+wheel/pinch = zoom · drag the background (or Space+drag) = pan · drag a cell to swap · click a cell for its settings</span>
       <span class="zoombar">
         <button id="zoomMinus" class="ghost" title="Zoom out (-)">−</button><output id="zoomOut">100%</output><button id="zoomIn" class="ghost" title="Zoom in (+)">+</button>
         <button id="zoomFit" class="ghost" title="Fit to window (0)">Fit</button><button id="zoom100" class="ghost" title="Actual size">100%</button>
@@ -187,6 +187,13 @@
 </div>
 <div id="cellEditor" class="editor" hidden>
   <div class="ed-head"><strong id="ceTitle">Cell</strong><button id="ceClose" class="ghost">Done</button></div>
+  <h3>Image</h3>
+  <label>Fit<select id="ceFit"><option value="">Same as global</option><option value="cover">Crop to fill the cell</option><option value="contain">Fit whole image</option><option value="stretch">Stretch</option></select></label>
+  <div class="row"><label>Focus X<input id="ceFx" type="range" min="0" max="100"></label><label>Focus Y<input id="ceFy" type="range" min="0" max="100"></label></div>
+  <label>Zoom in image <output id="ceZoomOut"></output><input id="ceZoom" type="range" min="100" max="400" value="100"></label>
+  <label>Rotate<select id="ceRot"><option value="0">0°</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option></select></label>
+  <div class="row"><button id="ceReplace" class="ghost">Replace image…</button><button id="ceEmpty" class="ghost">Empty cell</button><input id="ceFile" type="file" accept="image/*" hidden></div>
+  <h3>Label</h3>
   <label>Label text <textarea id="ceText" rows="2" placeholder="Use **bold** markers with Marked bold"></textarea></label>
   <label class="check"><input id="ceHide" type="checkbox"> Hide this label</label>
   <label>Position
@@ -201,7 +208,7 @@
   <div class="row"><label class="check"><input id="ceItalic" type="checkbox"> Italic</label><label class="check"><input id="ceUpper" type="checkbox"> UPPERCASE</label></div>
   <div class="row"><label>Text<input id="ceColor" type="color"></label><label>Background<input id="ceBg" type="color"></label></div>
   <label>Background opacity <output id="ceBgOpOut"></output><input id="ceBgOp" type="range" min="0" max="100" value="55"></label>
-  <button id="ceReset" class="ghost">Reset to the global label style</button>
+  <button id="ceReset" class="ghost">Reset this cell to the global style</button>
 </div>
 <script src="app.js"></script>
 </body>

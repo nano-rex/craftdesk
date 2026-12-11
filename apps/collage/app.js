@@ -199,12 +199,14 @@
       const iy = y + (lb.pos === "above" ? band : 0), ih = h - band;
       c.save(); roundRect(c, x, y, w, h, s.rad * sc); c.clip();
       c.save(); c.beginPath(); c.rect(x, iy, w, ih); c.clip();
-      if (s.fit === "stretch") c.drawImage(it.img, x, iy, w, ih);
-      else {
-        const k = s.fit === "cover" ? Math.max(w / it.w, ih / it.h) : Math.min(w / it.w, ih / it.h);
-        const dw = it.w * k, dh = it.h * k;
-        c.drawImage(it.img, x + (w - dw) * s.fx, iy + (ih - dh) * s.fy, dw, dh);
-      }
+      const fit = ov.fit || s.fit, fx = ov.fx !== undefined ? ov.fx : s.fx, fy = ov.fy !== undefined ? ov.fy : s.fy, zm = ov.zoom || 1, rot = ((ov.rot || 0) % 4 + 4) % 4;
+      const iw = rot % 2 ? it.h : it.w, ih0 = rot % 2 ? it.w : it.h;       // image size after rotation
+      let dw, dh, dx, dy;
+      if (fit === "stretch") { dw = w * zm; dh = ih * zm; }
+      else { const k = (fit === "cover" ? Math.max(w / iw, ih / ih0) : Math.min(w / iw, ih / ih0)) * zm; dw = iw * k; dh = ih0 * k; }
+      dx = x + (w - dw) * fx; dy = iy + (ih - dh) * fy;
+      c.translate(dx + dw / 2, dy + dh / 2); c.rotate(rot * Math.PI / 2);
+      c.drawImage(it.img, -(rot % 2 ? dh : dw) / 2, -(rot % 2 ? dw : dh) / 2, rot % 2 ? dh : dw, rot % 2 ? dw : dh);
       c.restore();
       if (text !== null && (lines.length || outside)) {
         const blockH = lines.length * lh, boxH = outside ? band : blockH + 2 * pad;
@@ -316,7 +318,7 @@
     if (d.cell < 0) { sel = -1; render(); return; }
     const to = e.target === preview ? cellAt(e) : -1;
     const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4;
-    if (!moved) { sel = d.cell; render(); return; }
+    if (!moved) { if (order[d.cell] >= 0) openEditor(d.cell); else { closeEditor(); sel = d.cell; render(); } return; }
     if (to >= 0 && to !== d.cell) {
       manual = order.slice(); [manual[d.cell], manual[to]] = [manual[to], manual[d.cell]];
       const a = cellLbl[d.cell], b = cellLbl[to]; delete cellLbl[d.cell]; delete cellLbl[to];
@@ -355,16 +357,16 @@
   wrap.addEventListener("pointerdown", e => {
     const empty = e.button === 0 && (e.target !== preview || cellAt(e) < 0);   // drag the background / gaps to pan
     if (!(e.button === 1 || (e.button === 0 && (space || hand)) || empty)) return;
-    down = null; e.preventDefault(); pan = { x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning");
+    down = null; e.preventDefault(); pan = { bg: empty && !space && !hand, x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; wrap.setPointerCapture(e.pointerId); wrap.classList.add("panning");
   });
-  wrap.addEventListener("pointermove", e => { if (pan) { wrap.scrollLeft = pan.l - (e.clientX - pan.x); wrap.scrollTop = pan.t - (e.clientY - pan.y); } });
-  const endPan = () => { pan = null; wrap.classList.remove("panning"); };
+  wrap.addEventListener("pointermove", e => { if (pan) { if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 4) pan.moved = true; wrap.scrollLeft = pan.l - (e.clientX - pan.x); wrap.scrollTop = pan.t - (e.clientY - pan.y); } });
+  const endPan = e => { if (pan && !pan.moved && pan.bg && e.type === "pointerup") { closeEditor(); sel = -1; render(); } pan = null; wrap.classList.remove("panning"); };
   wrap.addEventListener("pointerup", endPan); wrap.addEventListener("pointercancel", endPan);
   wrap.addEventListener("scroll", () => { if (editing >= 0) positionEditor(); });
 
   // ---- per-cell label editor (double-click a cell) ----
   let editing = -1;
-  const ED = { own: "ceText", hide: "ceHide", pos: "cePos", font: "ceFont", size: "ceSize", align: "ceAlign", bold: "ceBold", italic: "ceItalic", upper: "ceUpper", color: "ceColor", bg: "ceBg", bgOp: "ceBgOp" };
+  const ED = { own: "ceText", hide: "ceHide", pos: "cePos", font: "ceFont", size: "ceSize", align: "ceAlign", bold: "ceBold", italic: "ceItalic", upper: "ceUpper", color: "ceColor", bg: "ceBg", bgOp: "ceBgOp", fit: "ceFit", fx: "ceFx", fy: "ceFy", zoom: "ceZoom", rot: "ceRot" };
   function effective(n) {
     const L = layout(); assignCells(L.s, L.g);
     const ov = cellLbl[n] || {}, lb = { ...L.s.lbl, ...ov }, it = items[order[n]];
@@ -376,6 +378,9 @@
     $("ceText").value = own; $("ceHide").checked = hide; $("cePos").value = lb.pos; $("ceFont").value = lb.font; $("ceSize").value = lb.size;
     $("ceAlign").value = lb.align; $("ceBold").value = lb.bold; $("ceItalic").checked = lb.italic; $("ceUpper").checked = lb.upper;
     $("ceColor").value = lb.color; $("ceBg").value = lb.bg; $("ceBgOp").value = Math.round(lb.bgOp * 100);
+    const fit = ov.fit || "", fxv = ov.fx !== undefined ? ov.fx : layout().s.fx, fyv = ov.fy !== undefined ? ov.fy : layout().s.fy;
+    $("ceFit").value = fit; $("ceFx").value = Math.round(fxv * 100); $("ceFy").value = Math.round(fyv * 100); $("ceZoom").value = Math.round((ov.zoom || 1) * 100); $("ceRot").value = String(((ov.rot || 0) % 4 + 4) % 4);
+    $("ceZoomOut").textContent = $("ceZoom").value + "%";
     $("ceSizeOut").textContent = lb.size + " px"; $("ceBgOpOut").textContent = Math.round(lb.bgOp * 100) + "%";
     $("ceTitle").textContent = `Cell ${editing + 1}` + (Object.keys(ov).length ? " · custom" : "");
   }
@@ -389,12 +394,27 @@
   }
   function openEditor(n) { editing = n; sel = n; $("cellEditor").hidden = false; fillEditor(); render(); positionEditor(); $("ceText").focus(); }
   function closeEditor() { editing = -1; $("cellEditor").hidden = true; }
-  preview.addEventListener("dblclick", e => { const n = cellAt(e); if (n >= 0 && order[n] >= 0) openEditor(n); });
+  // replace the image in this cell, or empty it
+  $("ceReplace").onclick = () => $("ceFile").click();
+  $("ceFile").onchange = e => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f || !f.type.startsWith("image/")) return;
+    const url = URL.createObjectURL(f), img = new Image(), n = editing;
+    img.onload = () => {
+      items.push({ img, name: f.name, url, w: img.naturalWidth, h: img.naturalHeight });
+      const L = layout(); assignCells(L.s, L.g); manual = order.slice(); manual[n] = items.length - 1;
+      if (cellLbl[n] && cellLbl[n].own === undefined) { /* file-name label follows the new image */ }
+      renderThumbs(); fillEditor(); render();
+    };
+    img.src = url;
+  };
+  $("ceEmpty").onclick = () => { const L = layout(); assignCells(L.s, L.g); manual = order.slice(); manual[editing] = -1; closeEditor(); render(); };
   $("ceClose").onclick = () => { closeEditor(); render(); };
   $("ceReset").onclick = () => { delete cellLbl[editing]; fillEditor(); render(); };
   for (const [key, id] of Object.entries(ED)) $(id).addEventListener("input", () => {
     const el = $(id), ov = cellLbl[editing] || (cellLbl[editing] = {});
-    ov[key] = el.type === "checkbox" ? el.checked : el.type === "range" ? (key === "bgOp" ? Number(el.value) / 100 : Number(el.value)) : el.value;
+    if (key === "fit") { if (el.value) ov.fit = el.value; else delete ov.fit; }
+    else ov[key] = el.type === "checkbox" ? el.checked : key === "rot" ? Number(el.value) : el.type === "range" ? (["bgOp", "fx", "fy", "zoom"].includes(key) ? Number(el.value) / 100 : Number(el.value)) : el.value;
+    $("ceZoomOut").textContent = $("ceZoom").value + "%";
     $("ceSizeOut").textContent = $("ceSize").value + " px"; $("ceBgOpOut").textContent = $("ceBgOp").value + "%";
     $("ceTitle").textContent = `Cell ${editing + 1} · custom`; render();
   });
