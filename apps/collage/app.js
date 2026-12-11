@@ -15,14 +15,34 @@
       gap: val("gap"), pad: val("pad"), rad: val("rad"),
       mode: $("sizeMode").value, fit: $("fit").value, fill: $("fill").value,
       fx: val("fx") / 100, fy: val("fy") / 100,
+      layout: $("layout").value, hr: clamp(Math.round(val("hr")) || 1, 1, 20), hc: clamp(Math.round(val("hc")) || 1, 1, 20), fs: Math.round(val("fs")) || 2,
       bg: $("bg").value, transparent: $("transparent").checked,
     };
   }
 
-  function cellSize(s) {
-    const gaps = { w: (s.cols - 1) * s.gap + 2 * s.pad, h: (s.rows - 1) * s.gap + 2 * s.pad };
+  // A layout is a list of cells {c,r,sc,sr} on a U x V grid of unit cells; a cell may span several units.
+  function geom(s) {
+    const { cols, rows, hr, hc } = s, cells = [];
+    const block = (c0, r0, nc, nr) => { for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) cells.push({ c: c0 + c, r: r0 + r, sc: 1, sr: 1 }); };
+    const L = s.layout; let U = cols, V = rows;
+    if (L === "heroTop") { V = hr + rows; cells.push({ c: 0, r: 0, sc: cols, sr: hr }); block(0, hr, cols, rows); }
+    else if (L === "heroBottom") { V = hr + rows; block(0, 0, cols, rows); cells.push({ c: 0, r: rows, sc: cols, sr: hr }); }
+    else if (L === "heroBoth") { V = 2 * hr + rows; cells.push({ c: 0, r: 0, sc: cols, sr: hr }); block(0, hr, cols, rows); cells.push({ c: 0, r: hr + rows, sc: cols, sr: hr }); }
+    else if (L === "heroLeft") { U = hc + cols; cells.push({ c: 0, r: 0, sc: hc, sr: rows }); block(hc, 0, cols, rows); }
+    else if (L === "heroRight") { U = hc + cols; block(0, 0, cols, rows); cells.push({ c: cols, r: 0, sc: hc, sr: rows }); }
+    else if (L === "feature") {
+      const f = clamp(s.fs, 1, Math.min(cols, rows)), used = new Set();
+      cells.push({ c: 0, r: 0, sc: f, sr: f });
+      for (let r = 0; r < f; r++) for (let c = 0; c < f; c++) used.add(r * cols + c);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!used.has(r * cols + c)) cells.push({ c, r, sc: 1, sr: 1 });
+    } else block(0, 0, cols, rows);
+    return { cells, U, V };
+  }
+
+  function cellSize(s, g) {
+    const gaps = { w: (g.U - 1) * s.gap + 2 * s.pad, h: (g.V - 1) * s.gap + 2 * s.pad };
     if (s.mode === "total") {
-      return { cw: Math.max(1, (val("totW") - gaps.w) / s.cols), ch: Math.max(1, (val("totH") - gaps.h) / s.rows), gaps };
+      return { cw: Math.max(1, (val("totW") - gaps.w) / g.U), ch: Math.max(1, (val("totH") - gaps.h) / g.V), gaps };
     }
     if (s.mode === "image" && items.length) {
       const m = $("imgSize").value;
@@ -36,16 +56,16 @@
   }
 
   function layout() {
-    const s = settings(), { cw, ch, gaps } = cellSize(s);
-    let W = Math.round(cw * s.cols + gaps.w), H = Math.round(ch * s.rows + gaps.h);
+    const s = settings(), g = geom(s), { cw, ch, gaps } = cellSize(s, g);
+    let W = Math.round(cw * g.U + gaps.w), H = Math.round(ch * g.V + gaps.h);
     let k = 1;
     if (W > MAX_SIDE || H > MAX_SIDE) k = Math.min(MAX_SIDE / W, MAX_SIDE / H);
     if (W * H * k * k > MAX_AREA) k = Math.min(k, Math.sqrt(MAX_AREA / (W * H)));
-    return { s, cw, ch, W, H, k };
+    return { s, g, cw, ch, W, H, k };
   }
 
-  function assignCells(s) {
-    const n = s.cols * s.rows;
+  function assignCells(s, g = geom(s)) {
+    const n = g.cells.length;
     if (!manual || manual.length !== n) manual = null;
     const base = [];
     for (let i = 0; i < n; i++) base.push(!items.length ? -1 : i < items.length ? i : s.fill === "repeat" ? i % items.length : -1);
@@ -68,10 +88,11 @@
     const c = canvas.getContext("2d");
     c.imageSmoothingQuality = "high";
     if (!s.transparent) { c.fillStyle = s.bg; c.fillRect(0, 0, W, H); }
-    for (let r = 0; r < s.rows; r++) for (let q = 0; q < s.cols; q++) {
-      const idx = order[r * s.cols + q];
-      const x = (s.pad + q * (cw + s.gap)) * sc, y = (s.pad + r * (ch + s.gap)) * sc, w = cw * sc, h = ch * sc;
-      if (idx < 0 || !items[idx]) { c.fillStyle = "rgba(128,128,128,.12)"; roundRect(c, x, y, w, h, s.rad * sc); c.fill(); continue; }
+    L.g.cells.forEach((cell, n) => {
+      const idx = order[n];
+      const x = (s.pad + cell.c * (cw + s.gap)) * sc, y = (s.pad + cell.r * (ch + s.gap)) * sc;
+      const w = (cell.sc * cw + (cell.sc - 1) * s.gap) * sc, h = (cell.sr * ch + (cell.sr - 1) * s.gap) * sc;
+      if (idx < 0 || !items[idx]) { c.fillStyle = "rgba(128,128,128,.12)"; roundRect(c, x, y, w, h, s.rad * sc); c.fill(); return; }
       const it = items[idx];
       c.save(); roundRect(c, x, y, w, h, s.rad * sc); c.clip();
       if (s.fit === "stretch") c.drawImage(it.img, x, y, w, h);
@@ -81,19 +102,22 @@
         c.drawImage(it.img, x + (w - dw) * s.fx, y + (h - dh) * s.fy, dw, dh);
       }
       c.restore();
-    }
+    });
   }
 
   function render() {
     const L = layout(), { s } = L;
-    assignCells(s);
+    assignCells(s, L.g);
     const maxW = Math.max(200, wrap.clientWidth - 40), maxH = Math.max(200, wrap.clientHeight - 40);
     const sc = Math.min(maxW / L.W, maxH / L.H, 1);
     draw(preview, L, sc);
     preview.dataset.sc = sc;
     const outW = Math.round(L.W * L.k), outH = Math.round(L.H * L.k);
-    $("cellInfo").textContent = `${s.cols} × ${s.rows} = ${s.cols * s.rows} images`
-      + (items.length > s.cols * s.rows ? ` (${items.length - s.cols * s.rows} extra image(s) not used)` : "");
+    const n = L.g.cells.length;
+    $("cellInfo").textContent = `${n} images (${L.g.U} × ${L.g.V} units)` + (items.length > n ? ` · ${items.length - n} extra image(s) not used` : "");
+    $("optHr").hidden = !["heroTop", "heroBottom", "heroBoth"].includes(s.layout);
+    $("optHc").hidden = !["heroLeft", "heroRight"].includes(s.layout);
+    $("optFs").hidden = s.layout !== "feature";
     $("sizeInfo").textContent = `Output ${outW} × ${outH} px` + (L.k < 1 ? ` (reduced from ${L.W} × ${L.H} to fit browser limits)` : "") + ` · cells ${Math.round(L.cw * L.k)} × ${Math.round(L.ch * L.k)}`;
     $("status").textContent = items.length ? `${items.length} image(s) loaded` : "Add some images to begin.";
     $("imgCount").textContent = items.length;
@@ -129,11 +153,11 @@
   }
 
   // controls
-  document.querySelectorAll("input,select").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => { if (["cols", "rows", "fill"].includes(el.id)) manual = null; render(); }); });
+  document.querySelectorAll("input,select").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => { if (["cols", "rows", "fill", "layout", "hr", "hc", "fs"].includes(el.id)) manual = null; render(); }); });
   $("files").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
   $("clear").onclick = () => { items.forEach(i => URL.revokeObjectURL(i.url)); items = []; manual = null; renderThumbs(); render(); };
   $("shuffle").onclick = () => {
-    const s = settings(); assignCells(s);
+    const s = settings(); assignCells(s, geom(s));
     const a = order.slice();
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     manual = a; render();
@@ -149,8 +173,11 @@
   function cellAt(e) {
     const L = layout(), sc = Number(preview.dataset.sc) || 1, r = preview.getBoundingClientRect();
     const px = (e.clientX - r.left) * (preview.width / r.width) / sc, py = (e.clientY - r.top) * (preview.height / r.height) / sc;
-    const q = Math.floor((px - L.s.pad + L.s.gap / 2) / (L.cw + L.s.gap)), row = Math.floor((py - L.s.pad + L.s.gap / 2) / (L.ch + L.s.gap));
-    return q < 0 || row < 0 || q >= L.s.cols || row >= L.s.rows ? -1 : row * L.s.cols + q;
+    const { s, cw, ch } = L;
+    return L.g.cells.findIndex(k => {
+      const x0 = s.pad + k.c * (cw + s.gap), y0 = s.pad + k.r * (ch + s.gap);
+      return px >= x0 && px < x0 + k.sc * cw + (k.sc - 1) * s.gap && py >= y0 && py < y0 + k.sr * ch + (k.sr - 1) * s.gap;
+    });
   }
   preview.addEventListener("pointerdown", e => { from = cellAt(e); });
   window.addEventListener("pointerup", e => {
@@ -161,7 +188,7 @@
   });
 
   $("download").onclick = () => {
-    const L = layout(); assignCells(L.s);
+    const L = layout(); assignCells(L.s, L.g);
     const c = document.createElement("canvas");
     const fmt = $("format").value;
     if (fmt === "jpeg" && L.s.transparent) { /* JPEG has no alpha: paint background */ L.s = { ...L.s, transparent: false }; }
@@ -169,7 +196,7 @@
     c.toBlob(b => {
       if (!b) { alert("The browser could not create an image this large. Try a smaller size."); return; }
       const a = document.createElement("a"); a.href = URL.createObjectURL(b);
-      a.download = `collage-${L.s.cols}x${L.s.rows}.${fmt === "jpeg" ? "jpg" : fmt}`; a.click();
+      a.download = `collage-${L.s.layout}-${L.g.cells.length}.${fmt === "jpeg" ? "jpg" : fmt}`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }, "image/" + fmt, val("quality") / 100);
   };
