@@ -28,14 +28,21 @@
           <option value="heroTop">Wide image on top + grid</option>
           <option value="heroBottom">Grid + wide image at bottom</option>
           <option value="heroBoth">Wide image on top and bottom</option>
+          <option value="twoTop">Two wide images on top + grid</option>
           <option value="heroLeft">Tall image on left + grid</option>
           <option value="heroRight">Grid + tall image on right</option>
           <option value="feature">Grid with a large featured image</option>
+          <option value="justified">Justified rows (images keep their shape)</option>
+          <option value="masonry">Masonry columns (images keep their shape)</option>
         </select>
       </label>
       <label id="optHr">Wide image height (in rows) <input id="hr" type="number" min="1" max="20" value="2"></label>
       <label id="optHc" hidden>Tall image width (in columns) <input id="hc" type="number" min="1" max="20" value="2"></label>
       <label id="optFs" hidden>Featured image spans (cells) <input id="fs" type="number" min="1" max="10" value="2"></label>
+      <label id="optFp" hidden>Featured image position
+        <select id="fpos"><option value="tl">Top left</option><option value="tr">Top right</option><option value="bl">Bottom left</option><option value="br">Bottom right</option><option value="center">Centre</option></select>
+      </label>
+      <p class="hint" id="layoutNote" hidden>Columns × Rows sets how many images; cell width sets the column/row width. Cell height only applies to justified rows.</p>
       <h2>Grid</h2>
       <div class="row">
         <label>Columns (X)<input id="cols" type="number" min="1" max="50" value="4"></label>

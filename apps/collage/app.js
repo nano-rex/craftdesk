@@ -15,34 +15,72 @@
       gap: val("gap"), pad: val("pad"), rad: val("rad"),
       mode: $("sizeMode").value, fit: $("fit").value, fill: $("fill").value,
       fx: val("fx") / 100, fy: val("fy") / 100,
-      layout: $("layout").value, hr: clamp(Math.round(val("hr")) || 1, 1, 20), hc: clamp(Math.round(val("hc")) || 1, 1, 20), fs: Math.round(val("fs")) || 2,
+      layout: $("layout").value, hr: clamp(Math.round(val("hr")) || 1, 1, 20), hc: clamp(Math.round(val("hc")) || 1, 1, 20), fs: Math.round(val("fs")) || 2, fpos: $("fpos").value,
       bg: $("bg").value, transparent: $("transparent").checked,
     };
   }
 
-  // A layout is a list of cells {c,r,sc,sr} on a U x V grid of unit cells; a cell may span several units.
+  // A cell is a rectangle given in units: pixel x = pad + x*cw + gx*gap, y = pad + y*ch + yw*cw + gy*gap,
+  // w = w*cw + gw*gap, h = h*ch + hw*cw + gh*gap. Grid cells use whole units; justified/masonry use fractions.
+  const gc = (c, r, sc, sr) => ({ x: c, gx: c, w: sc, gw: sc - 1, y: r, yw: 0, gy: r, h: sr, hw: 0, gh: sr - 1 });
+  const baseIdx = (i, s) => !items.length ? -1 : i < items.length ? i : s.fill === "repeat" ? i % items.length : -1;
+  const aspect = (i, s) => { const it = items[baseIdx(i, s)]; return it ? it.w / it.h : 1; };
+
   function geom(s) {
-    const { cols, rows, hr, hc } = s, cells = [];
-    const block = (c0, r0, nc, nr) => { for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) cells.push({ c: c0 + c, r: r0 + r, sc: 1, sr: 1 }); };
-    const L = s.layout; let U = cols, V = rows;
-    if (L === "heroTop") { V = hr + rows; cells.push({ c: 0, r: 0, sc: cols, sr: hr }); block(0, hr, cols, rows); }
-    else if (L === "heroBottom") { V = hr + rows; block(0, 0, cols, rows); cells.push({ c: 0, r: rows, sc: cols, sr: hr }); }
-    else if (L === "heroBoth") { V = 2 * hr + rows; cells.push({ c: 0, r: 0, sc: cols, sr: hr }); block(0, hr, cols, rows); cells.push({ c: 0, r: hr + rows, sc: cols, sr: hr }); }
-    else if (L === "heroLeft") { U = hc + cols; cells.push({ c: 0, r: 0, sc: hc, sr: rows }); block(hc, 0, cols, rows); }
-    else if (L === "heroRight") { U = hc + cols; block(0, 0, cols, rows); cells.push({ c: cols, r: 0, sc: hc, sr: rows }); }
+    const { cols, rows, hr, hc } = s, cells = [], L = s.layout;
+    const block = (c0, r0, nc, nr) => { for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) cells.push(gc(c0 + c, r0 + r, 1, 1)); };
+    if (L === "heroTop") { cells.push(gc(0, 0, cols, hr)); block(0, hr, cols, rows); }
+    else if (L === "heroBottom") { block(0, 0, cols, rows); cells.push(gc(0, rows, cols, hr)); }
+    else if (L === "heroBoth") { cells.push(gc(0, 0, cols, hr)); block(0, hr, cols, rows); cells.push(gc(0, hr + rows, cols, hr)); }
+    else if (L === "twoTop") {
+      const a = Math.ceil(cols / 2); cells.push(gc(0, 0, a, hr)); if (cols - a > 0) cells.push(gc(a, 0, cols - a, hr)); block(0, hr, cols, rows);
+    }
+    else if (L === "heroLeft") { cells.push(gc(0, 0, hc, rows)); block(hc, 0, cols, rows); }
+    else if (L === "heroRight") { block(0, 0, cols, rows); cells.push(gc(cols, 0, hc, rows)); }
     else if (L === "feature") {
-      const f = clamp(s.fs, 1, Math.min(cols, rows)), used = new Set();
-      cells.push({ c: 0, r: 0, sc: f, sr: f });
-      for (let r = 0; r < f; r++) for (let c = 0; c < f; c++) used.add(r * cols + c);
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!used.has(r * cols + c)) cells.push({ c, r, sc: 1, sr: 1 });
-    } else block(0, 0, cols, rows);
-    return { cells, U, V };
+      const f = clamp(s.fs, 1, Math.min(cols, rows)), pos = s.fpos;
+      const c0 = pos === "center" ? Math.floor((cols - f) / 2) : pos.endsWith("r") ? cols - f : 0;
+      const r0 = pos.startsWith("b") ? rows - f : pos === "center" ? Math.floor((rows - f) / 2) : 0;
+      cells.push(gc(c0, r0, f, f));
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!(c >= c0 && c < c0 + f && r >= r0 && r < r0 + f)) cells.push(gc(c, r, 1, 1));
+    }
+    else if (L === "justified") {   // every row is as wide as the collage; widths follow aspect ratios
+      for (let r = 0; r < rows; r++) {
+        const as = []; for (let c = 0; c < cols; c++) as.push(aspect(r * cols + c, s));
+        const sum = as.reduce((p, q) => p + q, 0); let acc = 0;
+        as.forEach((a, c) => { const cell = gc(c, r, 1, 1); cell.x = acc / sum * cols; cell.w = a / sum * cols; cell.gw = 0; acc += a; cells.push(cell); });
+      }
+    }
+    else if (L === "masonry") {     // columns of equal width; each image keeps its own aspect ratio
+      const hs = new Array(cols).fill(0), ns = new Array(cols).fill(0);
+      for (let i = 0; i < cols * rows; i++) {
+        const c = hs.indexOf(Math.min(...hs)), hw = 1 / aspect(i, s);
+        cells.push({ x: c, gx: c, w: 1, gw: 0, y: 0, yw: hs[c], gy: ns[c], h: 0, hw, gh: 0 });
+        hs[c] += hw; ns[c]++;
+      }
+    }
+    else block(0, 0, cols, rows);
+    return { cells };
+  }
+
+  const rectOf = (k, s, cw, ch) => ({
+    x: s.pad + k.x * cw + k.gx * s.gap, y: s.pad + k.y * ch + k.yw * cw + k.gy * s.gap,
+    w: k.w * cw + k.gw * s.gap, h: k.h * ch + k.hw * cw + k.gh * s.gap,
+  });
+  function extent(g, s, cw, ch) {
+    let W = 0, H = 0;
+    for (const k of g.cells) { const r = rectOf(k, s, cw, ch); W = Math.max(W, r.x + r.w); H = Math.max(H, r.y + r.h); }
+    return { W: W + s.pad, H: H + s.pad };
   }
 
   function cellSize(s, g) {
-    const gaps = { w: (g.U - 1) * s.gap + 2 * s.pad, h: (g.V - 1) * s.gap + 2 * s.pad };
     if (s.mode === "total") {
-      return { cw: Math.max(1, (val("totW") - gaps.w) / g.U), ch: Math.max(1, (val("totH") - gaps.h) / g.V), gaps };
+      // Extents are linear in cw/ch, so measure the coefficients at a reference size and solve.
+      const e0 = extent(g, s, 0, 0), e1 = extent(g, s, 100, 0), e2 = extent(g, s, 0, 100), e3 = extent(g, s, 100, 100);
+      const kw = (e1.W - e0.W) / 100, kh = (e2.H - e0.H) / 100, kcw = (e1.H - e0.H) / 100;
+      const cw = Math.max(1, (val("totW") - e0.W) / (kw || 1));
+      const ch = kh > 0 ? Math.max(1, (val("totH") - e0.H - kcw * cw) / kh) : cw;
+      void e3; return { cw, ch };
     }
     if (s.mode === "image" && items.length) {
       const m = $("imgSize").value;
@@ -50,14 +88,14 @@
       if (m === "first") ({ w, h } = items[0]);
       else if (m === "average") { w = items.reduce((a, i) => a + i.w, 0) / items.length; h = items.reduce((a, i) => a + i.h, 0) / items.length; }
       else { const big = m === "largest"; ({ w, h } = items.reduce((b, i) => ((i.w * i.h > b.w * b.h) === big && i.w * i.h !== b.w * b.h ? i : b))); }
-      return { cw: Math.round(w), ch: Math.round(h), gaps };
+      return { cw: Math.round(w), ch: Math.round(h) };
     }
-    return { cw: val("cellW") || 400, ch: val("cellH") || 400, gaps };
+    return { cw: val("cellW") || 400, ch: val("cellH") || 400 };
   }
 
   function layout() {
-    const s = settings(), g = geom(s), { cw, ch, gaps } = cellSize(s, g);
-    let W = Math.round(cw * g.U + gaps.w), H = Math.round(ch * g.V + gaps.h);
+    const s = settings(), g = geom(s), { cw, ch } = cellSize(s, g), e = extent(g, s, cw, ch);
+    const W = Math.max(1, Math.round(e.W)), H = Math.max(1, Math.round(e.H));
     let k = 1;
     if (W > MAX_SIDE || H > MAX_SIDE) k = Math.min(MAX_SIDE / W, MAX_SIDE / H);
     if (W * H * k * k > MAX_AREA) k = Math.min(k, Math.sqrt(MAX_AREA / (W * H)));
@@ -68,7 +106,7 @@
     const n = g.cells.length;
     if (!manual || manual.length !== n) manual = null;
     const base = [];
-    for (let i = 0; i < n; i++) base.push(!items.length ? -1 : i < items.length ? i : s.fill === "repeat" ? i % items.length : -1);
+    for (let i = 0; i < n; i++) base.push(baseIdx(i, s));
     order = manual || base;
   }
 
@@ -90,8 +128,7 @@
     if (!s.transparent) { c.fillStyle = s.bg; c.fillRect(0, 0, W, H); }
     L.g.cells.forEach((cell, n) => {
       const idx = order[n];
-      const x = (s.pad + cell.c * (cw + s.gap)) * sc, y = (s.pad + cell.r * (ch + s.gap)) * sc;
-      const w = (cell.sc * cw + (cell.sc - 1) * s.gap) * sc, h = (cell.sr * ch + (cell.sr - 1) * s.gap) * sc;
+      const R = rectOf(cell, s, cw, ch), x = R.x * sc, y = R.y * sc, w = R.w * sc, h = R.h * sc;
       if (idx < 0 || !items[idx]) { c.fillStyle = "rgba(128,128,128,.12)"; roundRect(c, x, y, w, h, s.rad * sc); c.fill(); return; }
       const it = items[idx];
       c.save(); roundRect(c, x, y, w, h, s.rad * sc); c.clip();
@@ -114,10 +151,11 @@
     preview.dataset.sc = sc;
     const outW = Math.round(L.W * L.k), outH = Math.round(L.H * L.k);
     const n = L.g.cells.length;
-    $("cellInfo").textContent = `${n} images (${L.g.U} × ${L.g.V} units)` + (items.length > n ? ` · ${items.length - n} extra image(s) not used` : "");
-    $("optHr").hidden = !["heroTop", "heroBottom", "heroBoth"].includes(s.layout);
+    $("cellInfo").textContent = `${n} images (${L.W} × ${L.H} px nominal)` + (items.length > n ? ` · ${items.length - n} extra image(s) not used` : "");
+    $("optHr").hidden = !["heroTop", "heroBottom", "heroBoth", "twoTop"].includes(s.layout);
     $("optHc").hidden = !["heroLeft", "heroRight"].includes(s.layout);
-    $("optFs").hidden = s.layout !== "feature";
+    $("optFs").hidden = $("optFp").hidden = s.layout !== "feature";
+    $("layoutNote").hidden = !["justified", "masonry"].includes(s.layout);
     $("sizeInfo").textContent = `Output ${outW} × ${outH} px` + (L.k < 1 ? ` (reduced from ${L.W} × ${L.H} to fit browser limits)` : "") + ` · cells ${Math.round(L.cw * L.k)} × ${Math.round(L.ch * L.k)}`;
     $("status").textContent = items.length ? `${items.length} image(s) loaded` : "Add some images to begin.";
     $("imgCount").textContent = items.length;
@@ -153,7 +191,7 @@
   }
 
   // controls
-  document.querySelectorAll("input,select").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => { if (["cols", "rows", "fill", "layout", "hr", "hc", "fs"].includes(el.id)) manual = null; render(); }); });
+  document.querySelectorAll("input,select").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => { if (["cols", "rows", "fill", "layout", "hr", "hc", "fs", "fpos"].includes(el.id)) manual = null; render(); }); });
   $("files").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
   $("clear").onclick = () => { items.forEach(i => URL.revokeObjectURL(i.url)); items = []; manual = null; renderThumbs(); render(); };
   $("shuffle").onclick = () => {
@@ -175,10 +213,9 @@
     const px = (e.clientX - r.left) * (preview.width / r.width) / sc, py = (e.clientY - r.top) * (preview.height / r.height) / sc;
     const { s, cw, ch } = L;
     return L.g.cells.findIndex(k => {
-      const x0 = s.pad + k.c * (cw + s.gap), y0 = s.pad + k.r * (ch + s.gap);
-      return px >= x0 && px < x0 + k.sc * cw + (k.sc - 1) * s.gap && py >= y0 && py < y0 + k.sr * ch + (k.sr - 1) * s.gap;
-    });
-  }
+      const r = rectOf(k, s, cw, ch);
+      return px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h;
+    });  }
   preview.addEventListener("pointerdown", e => { from = cellAt(e); });
   window.addEventListener("pointerup", e => {
     if (from < 0) return;
