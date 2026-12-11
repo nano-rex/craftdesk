@@ -62,7 +62,7 @@ python3 -m http.server 8000      # then open http://localhost:8000
   swap; **Labels** adds a caption to every image (file name, number, or your own text, one per line)
   inside the cell (top/centre/bottom) or outside it (above/beneath), with font, size, alignment,
   colour, background and bold options (whole label, first/last word, or words wrapped in `**…**`);
-  **click any cell** to open its settings menu on the preview: image (fit, crop focus, zoom, rotate,
+  **click any cell, or its ⋯ button,** to open its settings menu on the preview: image (fit, crop focus, zoom, rotate,
   replace the image, empty the cell) and label (text, position, font, size, alignment, bold,
   colours, or hide it), so each cell can differ from the global style; these
   settings travel with their image when swapped. Zoom with Ctrl+wheel or a pinch (or **− / + / Fit / 100%**,

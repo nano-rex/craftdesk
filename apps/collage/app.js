@@ -232,6 +232,17 @@
     const sc = zoomSc === null ? fit : clamp(zoomSc, Math.min(0.02, fit), Math.max(cap, fit));
     draw(preview, L, sc, sel);
     preview.dataset.sc = sc; preview.dataset.fit = fit; preview.dataset.cap = cap;
+    const bx = $("cellBtns"); bx.textContent = "";
+    L.g.cells.forEach((cell, n) => {                      // a menu button on every cell (preview only)
+      const R = rectOf(cell, s, L.cw, L.ch);
+      if (R.w * sc < 44 || R.h * sc < 44) return;
+      const b = document.createElement("button");
+      b.className = "cell-btn" + (n === sel ? " on" : ""); b.textContent = "⋯"; b.title = `Cell ${n + 1} settings`;
+      b.style.left = ((R.x + R.w) * sc - 34) + "px"; b.style.top = (R.y * sc + 6) + "px";
+      b.addEventListener("pointerdown", e => e.stopPropagation());
+      b.addEventListener("click", e => { e.stopPropagation(); openEditor(n); });
+      bx.appendChild(b);
+    });
     $("zoomOut").textContent = Math.round(sc * 100) + "%";
     wrap.classList.toggle("hand", hand); wrap.classList.toggle("zoomed", zoomSc !== null); $("hand").classList.toggle("on", hand);
     if (editing >= 0) positionEditor();
@@ -318,7 +329,7 @@
     if (d.cell < 0) { sel = -1; render(); return; }
     const to = e.target === preview ? cellAt(e) : -1;
     const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4;
-    if (!moved) { if (order[d.cell] >= 0) openEditor(d.cell); else { closeEditor(); sel = d.cell; render(); } return; }
+    if (!moved) { openEditor(d.cell); return; }
     if (to >= 0 && to !== d.cell) {
       manual = order.slice(); [manual[d.cell], manual[to]] = [manual[to], manual[d.cell]];
       const a = cellLbl[d.cell], b = cellLbl[to]; delete cellLbl[d.cell]; delete cellLbl[to];
