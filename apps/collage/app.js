@@ -8,6 +8,7 @@
   let cellLbl = {};        // per-cell label overrides, keyed by cell position: {own, hide, pos, font, size, ...}
   let sel = -1;            // selected cell (outlined in the preview only)
   let zoomSc = null;       // null = fit to window, else absolute preview scale
+  let colW = [], rowH = [];  // relative column widths / row heights (dragged edges); default 1
   let hand = false;        // left-drag pans instead of swapping
 
   const val = id => Number($(id).value);
@@ -67,7 +68,19 @@
       }
     }
     else block(0, 0, cols, rows);
-    return { cells };
+    const units = L !== "justified" && L !== "masonry";
+    let U = 0, V = 0;
+    if (units) {                      // apply the dragged column widths / row heights
+      for (const k of cells) { U = Math.max(U, k.x + k.w); V = Math.max(V, k.y + k.h); }
+      const pre = (arr, n) => { const o = [0]; for (let i = 0; i < n; i++) o.push(o[i] + (arr[i] !== undefined ? arr[i] : 1)); return o; };
+      const pc = pre(colW, U), pr = pre(rowH, V);
+      for (const k of cells) {
+        const c = k.x, sc = k.w, r = k.y, sr = k.h;
+        k.c = c; k.sc = sc; k.r = r; k.sr = sr;
+        k.x = pc[c]; k.w = pc[c + sc] - pc[c]; k.y = pr[r]; k.h = pr[r + sr] - pr[r];
+      }
+    }
+    return { cells, units, U, V };
   }
 
   const rectOf = (k, s, cw, ch) => ({
@@ -248,6 +261,22 @@
       g.addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); startSwap(n); });
       bx.appendChild(g);
     });
+    if (L.g.units) {                                   // draggable edges between cells
+      const half = s.gap / 2, mk = (cls, left, top, w, h, axis, k) => {
+        const d = document.createElement("div"); d.className = "edge " + cls;
+        d.style.left = left + "px"; d.style.top = top + "px"; d.style.width = w + "px"; d.style.height = h + "px";
+        d.title = "Drag to resize · double-click to reset sizes";
+        d.addEventListener("pointerdown", e => { e.stopPropagation(); e.preventDefault(); startResize(axis, k, e, L); });
+        d.addEventListener("dblclick", () => { if (axis === "c") colW = []; else rowH = []; render(); });
+        bx.appendChild(d);
+      };
+      for (const cell of L.g.cells) {
+        const R = rectOf(cell, s, L.cw, L.ch);
+        if (cell.c + cell.sc < L.g.U) mk("v", (R.x + R.w + half) * sc - 6, R.y * sc, 12, R.h * sc, "c", cell.c + cell.sc);
+        if (cell.r + cell.sr < L.g.V) mk("h", R.x * sc, (R.y + R.h + half) * sc - 6, R.w * sc, 12, "r", cell.r + cell.sr);
+      }
+    }
+    $("resetSizes").hidden = !(colW.length || rowH.length);
     $("zoomOut").textContent = Math.round(sc * 100) + "%";
     wrap.classList.toggle("hand", hand); wrap.classList.toggle("zoomed", zoomSc !== null);
     if (editing >= 0) positionEditor();
@@ -296,7 +325,7 @@
   }
 
   // controls
-  document.querySelectorAll(".panel input, .panel select, .panel textarea").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => { if (["cols", "rows", "fill", "layout", "hr", "hc", "fs", "fpos"].includes(el.id)) manual = null; render(); }); });
+  document.querySelectorAll(".panel input, .panel select, .panel textarea").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => { if (["cols", "rows", "fill", "layout", "hr", "hc", "fs", "fpos"].includes(el.id)) { manual = null; colW = []; rowH = []; } render(); }); });
   $("files").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
   $("clear").onclick = () => { items.forEach(i => URL.revokeObjectURL(i.url)); items = []; manual = null; cellLbl = {}; sel = -1; closeEditor(); renderThumbs(); render(); };
   $("shuffle").onclick = () => {
@@ -343,6 +372,25 @@
     render();
   });
 
+  // ---- resize columns / rows by dragging the edge between cells ----
+  let resz = null;
+  function startResize(axis, k, e, L) {
+    const n = axis === "c" ? L.g.U : L.g.V, arr = axis === "c" ? colW : rowH;
+    for (let i = 0; i < n; i++) if (arr[i] === undefined) arr[i] = 1;
+    resz = { axis, k, p0: axis === "c" ? e.clientX : e.clientY, w0: arr.slice(), unit: axis === "c" ? L.cw : L.ch, sc: Number(preview.dataset.sc) || 1 };
+    document.body.classList.add(axis === "c" ? "rz-c" : "rz-r");
+  }
+  window.addEventListener("pointermove", e => {
+    if (!resz) return;
+    const { axis, k, w0, unit, sc } = resz, MIN = 0.15;
+    let d = ((axis === "c" ? e.clientX : e.clientY) - resz.p0) / sc / unit;
+    d = clamp(d, -(w0[k - 1] - MIN), w0[k] - MIN);
+    const arr = w0.slice(); arr[k - 1] = w0[k - 1] + d; arr[k] = w0[k] - d;
+    if (axis === "c") colW = arr; else rowH = arr;
+    render();
+  });
+  window.addEventListener("pointerup", () => { if (resz) { resz = null; document.body.classList.remove("rz-c", "rz-r"); } });
+
   // ---- zoom & pan ----
   function zoomAt(factor, cx, cy) {
     const r = preview.getBoundingClientRect(), cur = Number(preview.dataset.sc) || 1;
@@ -356,6 +404,7 @@
   const centre = () => { const r = wrap.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
   // Plain wheel / two-finger scroll pans in every direction (native scrolling); Ctrl/Cmd + wheel or a pinch zooms.
   wrap.addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); } }, { passive: false });
+  $("resetSizes").onclick = () => { colW = []; rowH = []; render(); };
   $("zoomIn").onclick = () => zoomAt(1.25, ...centre());
   $("zoomMinus").onclick = () => zoomAt(0.8, ...centre());
   $("zoomFit").onclick = () => { zoomSc = null; render(); };

@@ -43,6 +43,7 @@
         <select id="fpos"><option value="tl">Top left</option><option value="tr">Top right</option><option value="bl">Bottom left</option><option value="br">Bottom right</option><option value="center">Centre</option></select>
       </label>
       <p class="hint" id="layoutNote" hidden>Columns × Rows sets how many images; cell width sets the column/row width. Cell height only applies to justified rows.</p>
+      <button id="resetSizes" class="ghost" hidden>Reset dragged column/row sizes</button>
       <h2>Grid</h2>
       <div class="row">
         <label>Columns (X)<input id="cols" type="number" min="1" max="50" value="4"></label>
@@ -175,7 +176,7 @@
   <main class="stage">
     <div class="stage-bar">
       <span id="status">Add some images to begin.</span>
-      <span class="hint">Drag = pan · scroll = pan · Ctrl+wheel/pinch = zoom · click a cell (or its ⋯) for settings · drag its ✥ to swap</span>
+      <span class="hint">Drag = pan · scroll = pan · Ctrl+wheel/pinch = zoom · click a cell (or its ⋯) for settings · drag its ✥ to swap · drag the lines between cells to resize</span>
       <span class="zoombar">
         <button id="zoomMinus" class="ghost" title="Zoom out (-)">−</button><output id="zoomOut">100%</output><button id="zoomIn" class="ghost" title="Zoom in (+)">+</button>
         <button id="zoomFit" class="ghost" title="Fit to window (0)">Fit</button><button id="zoom100" class="ghost" title="Actual size">100%</button>

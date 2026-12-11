@@ -54,3 +54,8 @@ input[type=text] { display:block; width:100%; margin-top:4px; padding:6px 8px; b
 .grip { cursor:grab; font-size:15px; }
 body.swapping, body.swapping * { cursor:grabbing !important; user-select:none; }
 canvas { cursor:grab; }
+.edge { position:absolute; pointer-events:auto; z-index:1; }
+.edge.v { cursor:col-resize; } .edge.h { cursor:row-resize; }
+.edge:hover { background:rgba(14,118,109,.45); }
+body.rz-c, body.rz-c * { cursor:col-resize !important; user-select:none; } body.rz-r, body.rz-r * { cursor:row-resize !important; user-select:none; }
+#resetSizes { width:100%; margin-bottom:10px; }
