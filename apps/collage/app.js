@@ -308,7 +308,9 @@
     $("optFs").hidden = $("optFp").hidden = s.layout !== "feature";
     $("layoutNote").hidden = !["justified", "masonry"].includes(s.layout);
     $("sizeInfo").textContent = `Output ${outW} × ${outH} px` + (L.k < 1 ? ` (reduced from ${L.W} × ${L.H} to fit browser limits)` : "") + ` · cells ${Math.round(L.cw * L.k)} × ${Math.round(L.ch * L.k)}`;
+    const dups = dupCount();
     $("status").textContent = items.length ? `${items.length} image(s) loaded` : "Add some images to begin.";
+    if (dups) { const sp = document.createElement("span"); sp.className = "dup-note"; sp.textContent = ` · ⚠ ${dups} duplicate${dups > 1 ? "s" : ""}`; $("status").appendChild(sp); }
     $("imgCount").textContent = items.length;
     $("download").disabled = !items.length;
     for (const [o, i, f] of [["gapOut", "gap", v => v + " px"], ["padOut", "pad", v => v + " px"], ["radOut", "rad", v => v + " px"],
@@ -322,10 +324,30 @@
     $("quality").disabled = $("format").value === "png";
   }
 
+  // A content fingerprint so identical images (same file added twice, under any name) can be flagged.
+  async function fingerprint(f) {
+    try {
+      if (crypto && crypto.subtle) {
+        const h = await crypto.subtle.digest("SHA-256", await f.arrayBuffer());
+        return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
+      }
+    } catch { /* fall through */ }
+    return `${f.size}:${f.name}:${f.lastModified}`;   // fallback when SubtleCrypto is unavailable
+  }
+  const firstByHash = () => { const seen = {}; items.forEach((it, i) => { if (it.hash && seen[it.hash] === undefined) seen[it.hash] = i; }); return seen; };
+  const dupCount = () => { const seen = new Set(); let d = 0; for (const it of items) { if (!it.hash) continue; seen.has(it.hash) ? d++ : seen.add(it.hash); } return d; };
+
   function renderThumbs() {
     const t = $("thumbs"); t.textContent = "";
+    const first = firstByHash();
     items.forEach((it, i) => {
       const d = document.createElement("div"); d.style.backgroundImage = `url(${it.url})`; d.title = it.name;
+      const isDup = it.hash && first[it.hash] !== i;
+      if (isDup) {
+        d.classList.add("dup");
+        d.title = `${it.name} — duplicate of ${items[first[it.hash]].name}`;
+        const tag = document.createElement("span"); tag.className = "dup-tag"; tag.textContent = "Duplicate"; d.appendChild(tag);
+      }
       const b = document.createElement("button"); b.textContent = "×"; b.title = "Remove";
       b.onclick = () => { URL.revokeObjectURL(it.url); items.splice(i, 1); manual = null; renderThumbs(); render(); };
       d.appendChild(b); t.appendChild(d);
@@ -334,12 +356,12 @@
 
   function addFiles(list) {
     const files = [...list].filter(f => f.type.startsWith("image/"));
-    Promise.all(files.map(f => new Promise(res => {
-      const url = URL.createObjectURL(f), img = new Image();
-      img.onload = () => res({ img, name: f.name, url, w: img.naturalWidth, h: img.naturalHeight });
-      img.onerror = () => { URL.revokeObjectURL(url); res(null); };
-      img.src = url;
-    }))).then(r => {
+    Promise.all(files.map(async f => {
+      const url = URL.createObjectURL(f), hash = await fingerprint(f), img = new Image();
+      const ok = await new Promise(r => { img.onload = () => r(true); img.onerror = () => r(false); img.src = url; });
+      if (!ok) { URL.revokeObjectURL(url); return null; }
+      return { img, name: f.name, url, w: img.naturalWidth, h: img.naturalHeight, hash };
+    })).then(r => {
       items.push(...r.filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })));
       manual = null; renderThumbs(); render();
     });
