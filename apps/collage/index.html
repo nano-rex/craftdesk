@@ -70,12 +70,38 @@
       <h2>Image size</h2>
       <label>Collage size
         <select id="sizeMode">
+          <option value="paper" selected>Fit a paper size</option>
           <option value="cell">Set each cell size</option>
           <option value="image">Use image size</option>
           <option value="total">Set total size</option>
         </select>
       </label>
-      <div id="optCell" class="row">
+      <div id="optPaper">
+        <label>Paper size
+          <select id="paper">
+            <option value="a3">A3</option>
+            <option value="a4" selected>A4</option>
+            <option value="a5">A5</option>
+            <option value="letter">Letter (8.5 × 11 in)</option>
+            <option value="legal">Legal (8.5 × 14 in)</option>
+            <option value="tabloid">Tabloid (11 × 17 in)</option>
+          </select>
+        </label>
+        <label>Orientation
+          <select id="orient">
+            <option value="portrait" selected>Portrait</option>
+            <option value="landscape">Landscape</option>
+          </select>
+        </label>
+        <label>Resolution
+          <select id="dpi">
+            <option value="96">Screen (96 dpi)</option>
+            <option value="150" selected>Good (150 dpi)</option>
+            <option value="300">Print (300 dpi)</option>
+          </select>
+        </label>
+      </div>
+      <div id="optCell" class="row" hidden>
         <label>Cell width<input id="cellW" type="number" min="10" max="4000" value="400"></label>
         <span class="x">×</span>
         <label>Cell height<input id="cellH" type="number" min="10" max="4000" value="400"></label>

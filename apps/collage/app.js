@@ -19,6 +19,7 @@
       cols: clamp(Math.round(val("cols")) || 1, 1, 50), rows: clamp(Math.round(val("rows")) || 1, 1, 50),
       gap: val("gap"), pad: val("pad"), rad: val("rad"),
       mode: $("sizeMode").value, fit: $("fit").value, fill: $("fill").value,
+      paper: $("paper").value, orient: $("orient").value, dpi: val("dpi") || 150,
       fx: val("fx") / 100, fy: val("fy") / 100,
       layout: $("layout").value, hr: clamp(Math.round(val("hr")) || 1, 1, 20), hc: clamp(Math.round(val("hc")) || 1, 1, 20), fs: Math.round(val("fs")) || 2, fpos: $("fpos").value,
       lbl: { src: $("lblSrc").value, pos: $("lblPos").value, font: $("lblFont").value, custom: $("lblCustom").value.trim().replace(/["\\]/g, ""), size: clamp(val("lblSize"), 6, 400),
@@ -93,15 +94,28 @@
     return { W: W + s.pad, H: H + s.pad };
   }
 
+  // Paper sizes in millimetres (portrait, width × height).
+  const PAPER = { a3: [297, 420], a4: [210, 297], a5: [148, 210], letter: [215.9, 279.4], legal: [215.9, 355.6], tabloid: [279.4, 431.8] };
+  function paperPx(s) {
+    const mm = PAPER[s.paper] || PAPER.a4;
+    let w = Math.round(mm[0] / 25.4 * s.dpi), h = Math.round(mm[1] / 25.4 * s.dpi);
+    if (s.orient === "landscape") [w, h] = [h, w];
+    return { w, h };
+  }
+
+  // Solve cell width/height so the whole collage fills a target W × H.
+  // Extents are linear in cw/ch, so measure the coefficients at a reference size and solve.
+  function solveCell(g, s, targetW, targetH) {
+    const e0 = extent(g, s, 0, 0), e1 = extent(g, s, 100, 0), e2 = extent(g, s, 0, 100);
+    const kw = (e1.W - e0.W) / 100, kh = (e2.H - e0.H) / 100, kcw = (e1.H - e0.H) / 100;
+    const cw = Math.max(1, (targetW - e0.W) / (kw || 1));
+    const ch = kh > 0 ? Math.max(1, (targetH - e0.H - kcw * cw) / kh) : cw;
+    return { cw, ch };
+  }
+
   function cellSize(s, g) {
-    if (s.mode === "total") {
-      // Extents are linear in cw/ch, so measure the coefficients at a reference size and solve.
-      const e0 = extent(g, s, 0, 0), e1 = extent(g, s, 100, 0), e2 = extent(g, s, 0, 100), e3 = extent(g, s, 100, 100);
-      const kw = (e1.W - e0.W) / 100, kh = (e2.H - e0.H) / 100, kcw = (e1.H - e0.H) / 100;
-      const cw = Math.max(1, (val("totW") - e0.W) / (kw || 1));
-      const ch = kh > 0 ? Math.max(1, (val("totH") - e0.H - kcw * cw) / kh) : cw;
-      void e3; return { cw, ch };
-    }
+    if (s.mode === "paper") { const p = paperPx(s); return solveCell(g, s, p.w, p.h); }
+    if (s.mode === "total") return solveCell(g, s, val("totW"), val("totH"));
     if (s.mode === "image" && items.length) {
       const m = $("imgSize").value;
       let w, h;
@@ -293,7 +307,7 @@
     $("download").disabled = !items.length;
     for (const [o, i, f] of [["gapOut", "gap", v => v + " px"], ["padOut", "pad", v => v + " px"], ["radOut", "rad", v => v + " px"],
       ["fxOut", "fx", v => v + "%"], ["fyOut", "fy", v => v + "%"], ["qOut", "quality", v => v + "%"]]) $(o).textContent = f($(i).value);
-    $("optCell").hidden = s.mode !== "cell"; $("optImage").hidden = s.mode !== "image"; $("optTotal").hidden = s.mode !== "total";
+    $("optCell").hidden = s.mode !== "cell"; $("optImage").hidden = s.mode !== "image"; $("optTotal").hidden = s.mode !== "total"; $("optPaper").hidden = s.mode !== "paper";
     $("optFocus").hidden = s.fit === "stretch";
     $("lblOpts").hidden = s.lbl.src === "none"; $("lblTextWrap").hidden = s.lbl.src !== "custom";
     $("lblBandLines").hidden = !["above", "below"].includes(s.lbl.pos);
