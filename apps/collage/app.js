@@ -19,7 +19,7 @@
       cols: clamp(Math.round(val("cols")) || 1, 1, 50), rows: clamp(Math.round(val("rows")) || 1, 1, 50),
       gap: val("gap"), pad: val("pad"), rad: val("rad"),
       mode: $("sizeMode").value, fit: $("fit").value, fill: $("fill").value,
-      paper: $("paper").value, orient: $("orient").value, dpi: val("dpi") || 150,
+      paper: $("paper").value, orient: $("orient").value, dpi: val("dpi") || 150, pscale: clamp((val("pscale") || 100) / 100, 0.1, 1),
       fx: val("fx") / 100, fy: val("fy") / 100,
       layout: $("layout").value, hr: clamp(Math.round(val("hr")) || 1, 1, 20), hc: clamp(Math.round(val("hc")) || 1, 1, 20), fs: Math.round(val("fs")) || 2, fpos: $("fpos").value,
       lbl: { src: $("lblSrc").value, pos: $("lblPos").value, font: $("lblFont").value, custom: $("lblCustom").value.trim().replace(/["\\]/g, ""), size: clamp(val("lblSize"), 6, 400),
@@ -85,7 +85,7 @@
   }
 
   const rectOf = (k, s, cw, ch) => ({
-    x: s.pad + k.x * cw + k.gx * s.gap, y: s.pad + k.y * ch + k.yw * cw + k.gy * s.gap,
+    x: (s.ox || 0) + s.pad + k.x * cw + k.gx * s.gap, y: (s.oy || 0) + s.pad + k.y * ch + k.yw * cw + k.gy * s.gap,
     w: k.w * cw + k.gw * s.gap, h: k.h * ch + k.hw * cw + k.gh * s.gap,
   });
   function extent(g, s, cw, ch) {
@@ -114,7 +114,7 @@
   }
 
   function cellSize(s, g) {
-    if (s.mode === "paper") { const p = paperPx(s); return solveCell(g, s, p.w, p.h); }
+    if (s.mode === "paper") { const p = paperPx(s); return solveCell(g, s, p.w * s.pscale, p.h * s.pscale); }
     if (s.mode === "total") return solveCell(g, s, val("totW"), val("totH"));
     if (s.mode === "image" && items.length) {
       const m = $("imgSize").value;
@@ -129,7 +129,13 @@
 
   function layout() {
     const s = settings(), g = geom(s), { cw, ch } = cellSize(s, g), e = extent(g, s, cw, ch);
-    const W = Math.max(1, Math.round(e.W)), H = Math.max(1, Math.round(e.H));
+    let W = Math.max(1, Math.round(e.W)), H = Math.max(1, Math.round(e.H));
+    // In paper mode the canvas is the full sheet; a scaled-down collage is centred on it with margins.
+    if (s.mode === "paper") {
+      const p = paperPx(s);
+      s.ox = Math.max(0, Math.round((p.w - W) / 2)); s.oy = Math.max(0, Math.round((p.h - H) / 2));
+      W = Math.max(W, p.w); H = Math.max(H, p.h);
+    } else { s.ox = 0; s.oy = 0; }
     let k = 1;
     if (W > MAX_SIDE || H > MAX_SIDE) k = Math.min(MAX_SIDE / W, MAX_SIDE / H);
     if (W * H * k * k > MAX_AREA) k = Math.min(k, Math.sqrt(MAX_AREA / (W * H)));
@@ -308,6 +314,7 @@
     for (const [o, i, f] of [["gapOut", "gap", v => v + " px"], ["padOut", "pad", v => v + " px"], ["radOut", "rad", v => v + " px"],
       ["fxOut", "fx", v => v + "%"], ["fyOut", "fy", v => v + "%"], ["qOut", "quality", v => v + "%"]]) $(o).textContent = f($(i).value);
     $("optCell").hidden = s.mode !== "cell"; $("optImage").hidden = s.mode !== "image"; $("optTotal").hidden = s.mode !== "total"; $("optPaper").hidden = s.mode !== "paper";
+    $("pscaleOut").textContent = $("pscale").value + "%";
     $("optFocus").hidden = s.fit === "stretch";
     $("lblOpts").hidden = s.lbl.src === "none"; $("lblTextWrap").hidden = s.lbl.src !== "custom";
     $("lblBandLines").hidden = !["above", "below"].includes(s.lbl.pos);
@@ -390,41 +397,50 @@
   let resz = null;
   const RZ_MIN = 0.15, SNAP_PX = 8;
   function startResize(axis, k, e, L) {
+    // Dragging the edge resizes the column/row left of it (index k-1). Columns/rows to its left stay put;
+    // every column/row to its right shares the change proportionally, so the whole collage re-balances
+    // and the total size stays the same — not just the single neighbour.
     const n = axis === "c" ? L.g.U : L.g.V, arr = axis === "c" ? colW : rowH, unit = axis === "c" ? L.cw : L.ch;
     for (let i = 0; i < n; i++) if (arr[i] === undefined) arr[i] = 1;
-    const sc = Number(preview.dataset.sc) || 1, w0 = arr.slice(), S = w0[k - 1] + w0[k];
-    const P = w0.slice(0, k - 1).reduce((p, q) => p + q, 0), name = axis === "c" ? "column" : "row";
-    // Suggested split points for the two neighbours: common fractions, sizes matching other columns/rows, default size.
+    const sc = Number(preview.dataset.sc) || 1, w0 = arr.slice();
+    const T = w0.reduce((p, q) => p + q, 0);               // total units (kept constant)
+    const P = w0.slice(0, k - 1).reduce((p, q) => p + q, 0); // fixed columns/rows left of the dragged one
+    const nRight = n - k;                                    // how many share the change
+    const maxA = Math.max(RZ_MIN, (T - P) - nRight * RZ_MIN);
+    const off = axis === "c" ? (L.s.ox || 0) : (L.s.oy || 0), name = axis === "c" ? "column" : "row";
+    // Suggested widths for the dragged column/row: fractions of the whole, equal share, default, match another.
     const cands = [], add = (a, label) => {
-      if (a < RZ_MIN || a > S - RZ_MIN || cands.some(c => Math.abs(c.a - a) * unit * sc < 6)) return;
+      if (a < RZ_MIN || a > maxA || cands.some(c => Math.abs(c.a - a) * unit * sc < 6)) return;
       cands.push({ a, label });
     };
-    [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4]].forEach(([p, q]) => add(S * p / q, `${p}/${q}`));
-    add(1, "default size");
-    w0.forEach((w, j) => { if (j !== k - 1 && j !== k) { add(w, `= ${name} ${j + 1}`); add(S - w, `= ${name} ${j + 1}`); } });
-    const pos = a => (L.s.pad + (P + a) * unit + (k - 1) * L.s.gap + L.s.gap / 2) * sc;
+    [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4]].forEach(([p, q]) => add(T * p / q, `${p}/${q} of ${axis === "c" ? "width" : "height"}`));
+    add(T / n, "equal"); add(1, "default size");
+    w0.forEach((w, j) => { if (j !== k - 1) add(w, `= ${name} ${j + 1}`); });
+    const pos = a => (off + L.s.pad + (P + a) * unit + (k - 1) * L.s.gap + L.s.gap / 2) * sc;
     const gl = $("guides"); gl.textContent = "";
     cands.forEach(c => {
       const d = document.createElement("div"); d.className = "guide " + (axis === "c" ? "v" : "h");
       d.style[axis === "c" ? "left" : "top"] = pos(c.a) + "px"; d.innerHTML = `<span>${c.label}</span>`; c.el = d; gl.appendChild(d);
     });
     const tip = document.createElement("div"); tip.className = "rz-tip"; gl.appendChild(tip);
-    resz = { axis, k, p0: axis === "c" ? e.clientX : e.clientY, w0, unit, sc, S, cands, pos, tip, name };
+    resz = { axis, k, n, p0: axis === "c" ? e.clientX : e.clientY, w0, unit, sc, T, P, maxA, cands, pos, tip, name };
     document.body.classList.add(axis === "c" ? "rz-c" : "rz-r");
   }
   window.addEventListener("pointermove", e => {
     if (!resz) return;
-    const { axis, k, w0, unit, sc, S, cands, pos, tip, name } = resz;
-    let a = clamp(w0[k - 1] + ((axis === "c" ? e.clientX : e.clientY) - resz.p0) / sc / unit, RZ_MIN, S - RZ_MIN), hit = null;
+    const { axis, k, n, w0, unit, sc, T, P, maxA, cands, pos, tip, name } = resz;
+    let a = clamp(w0[k - 1] + ((axis === "c" ? e.clientX : e.clientY) - resz.p0) / sc / unit, RZ_MIN, maxA), hit = null;
     if (!e.altKey) {                                        // snap to the nearest suggestion (hold Alt to move freely)
       let best = SNAP_PX / (sc * unit);
       for (const c of cands) if (Math.abs(c.a - a) < best) { best = Math.abs(c.a - a); hit = c; }
       if (hit) a = hit.a;
     }
-    const arr = w0.slice(); arr[k - 1] = a; arr[k] = S - a;
+    const arr = w0.slice(); arr[k - 1] = a;
+    const restOld = T - P - w0[k - 1], restNew = T - P - a, f = restOld > 1e-9 ? restNew / restOld : 0;
+    for (let j = k; j < n; j++) arr[j] = Math.max(RZ_MIN, w0[j] * f);  // every column/row to the right rebalances
     if (axis === "c") colW = arr; else rowH = arr;
     cands.forEach(c => c.el.classList.toggle("on", c === hit));
-    tip.textContent = `${name} ${k}: ${Math.round(a * unit)} px · ${name} ${k + 1}: ${Math.round((S - a) * unit)} px` + (hit ? ` · ${hit.label}` : "");
+    tip.textContent = `${name} ${k}: ${Math.round(a * unit)} px · the rest rebalance` + (hit ? ` · ${hit.label}` : "");
     tip.style[axis === "c" ? "left" : "top"] = pos(a) + "px"; tip.className = "rz-tip " + (axis === "c" ? "v" : "h");
     render();
   });

@@ -100,6 +100,10 @@
             <option value="300">Print (300 dpi)</option>
           </select>
         </label>
+        <label>Scale (fill vs. zoom out) <output id="pscaleOut">100%</output>
+          <input id="pscale" type="range" min="10" max="100" value="100">
+        </label>
+        <p class="hint">100% fills the whole sheet; lower values shrink the collage and centre it on the page with margins around it.</p>
       </div>
       <div id="optCell" class="row" hidden>
         <label>Cell width<input id="cellW" type="number" min="10" max="4000" value="400"></label>
