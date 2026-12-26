@@ -21,9 +21,9 @@
     </section>
 
     <section>
-      <h2>Layout</h2>
-      <label>Layout
-        <select id="layout">
+      <h2>Template</h2>
+      <button id="tplOpen" class="tpl-current" title="Choose a template"><span class="th"><canvas id="tplCur"></canvas></span><span><strong id="tplName">Grid</strong><small>Choose template…</small></span></button>
+        <select id="layout" hidden>
           <option value="grid">Grid (X × Y)</option>
           <option value="heroTop">Wide image on top + grid</option>
           <option value="heroBottom">Grid + wide image at bottom</option>
@@ -35,7 +35,6 @@
           <option value="justified">Justified rows (images keep their shape)</option>
           <option value="masonry">Masonry columns (images keep their shape)</option>
         </select>
-      </label>
       <label id="optHr">Wide image height (in rows) <input id="hr" type="number" min="1" max="20" value="2"></label>
       <label id="optHc" hidden>Tall image width (in columns) <input id="hc" type="number" min="1" max="20" value="2"></label>
       <label id="optFs" hidden>Featured image spans (cells) <input id="fs" type="number" min="1" max="10" value="2"></label>
@@ -206,8 +205,9 @@
   <main class="stage">
     <div class="stage-bar">
       <span id="status">Add some images to begin.</span>
-      <span class="hint">Drag = pan · scroll = pan · Ctrl+wheel/pinch = zoom · click a cell (or its ⋯) for settings · drag its ✥ to swap · drag the lines between cells to resize</span>
+      <span class="hint">Drag = pan · scroll = pan · Ctrl+wheel/pinch = zoom · click a cell (or its ⋯) for settings · drag its ✥ to swap · drag the lines between cells to resize · L = show/hide labels</span>
       <span class="zoombar">
+        <button id="lblToggle" class="ghost on" title="Show or hide the labels on every image in the preview (L). The selected image still shows its label; the downloaded collage always includes the labels.">Labels: shown</button>
         <button id="zoomMinus" class="ghost" title="Zoom out (-)">−</button><output id="zoomOut">100%</output><button id="zoomIn" class="ghost" title="Zoom in (+)">+</button>
         <button id="zoomFit" class="ghost" title="Fit to window (0)">Fit</button><button id="zoom100" class="ghost" title="Actual size">100%</button>
       </span>
@@ -239,6 +239,13 @@
   <div class="row"><label>Text<input id="ceColor" type="color"></label><label>Background<input id="ceBg" type="color"></label></div>
   <label>Background opacity <output id="ceBgOpOut"></output><input id="ceBgOp" type="range" min="0" max="100" value="55"></label>
   <button id="ceReset" class="ghost">Reset this cell to the global style</button>
+</div>
+<div id="tplModal" class="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="tplTitle">
+    <div class="ed-head"><strong id="tplTitle">Choose a template</strong><button id="tplClose" class="ghost">Close</button></div>
+    <p class="hint">Previews use your images and the current collage size. After choosing, you can still fine-tune columns, rows and spacing in the panel.</p>
+    <div id="tplGrid" class="tpl-grid"></div>
+  </div>
 </div>
 <script src="app.js"></script>
 </body>

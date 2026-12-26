@@ -10,6 +10,7 @@
   let zoomSc = null;       // null = fit to window, else absolute preview scale
   let colW = [], rowH = [];  // relative column widths / row heights (dragged edges); default 1
   let hand = false;        // left-drag pans instead of swapping
+  let showLabels = true;   // preview only: false hides every label except the selected cell's
 
   const val = id => Number($(id).value);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -74,7 +75,7 @@
     if (units) {                      // apply the dragged column widths / row heights
       for (const k of cells) { U = Math.max(U, k.x + k.w); V = Math.max(V, k.y + k.h); }
       const pre = (arr, n) => { const o = [0]; for (let i = 0; i < n; i++) o.push(o[i] + (arr[i] !== undefined ? arr[i] : 1)); return o; };
-      const pc = pre(colW, U), pr = pre(rowH, V);
+      const pc = pre(s.noDrag ? [] : colW, U), pr = pre(s.noDrag ? [] : rowH, V);
       for (const k of cells) {
         const c = k.x, sc = k.w, r = k.y, sr = k.h;
         k.c = c; k.sc = sc; k.r = r; k.sr = sr;
@@ -213,7 +214,7 @@
   }
 
   // Draw the whole collage on `canvas` at scale `sc` (relative to the nominal size).
-  function draw(canvas, L, sc, selIdx = -1) {
+  function draw(canvas, L, sc, selIdx = -1, hideLabels = false) {
     const { s, cw, ch } = L;
     const W = Math.max(1, Math.round(L.W * sc)), H = Math.max(1, Math.round(L.H * sc));
     canvas.width = W; canvas.height = H;
@@ -241,7 +242,7 @@
       c.translate(dx + dw / 2, dy + dh / 2); c.rotate(rot * Math.PI / 2);
       c.drawImage(it.img, -(rot % 2 ? dh : dw) / 2, -(rot % 2 ? dw : dh) / 2, rot % 2 ? dh : dw, rot % 2 ? dw : dh);
       c.restore();
-      if (text !== null && (lines.length || outside)) {
+      if (text !== null && (lines.length || outside) && !(hideLabels && n !== selIdx)) {
         const blockH = lines.length * lh, boxH = outside ? band : blockH + 2 * pad;
         const by = lb.pos === "above" ? y : lb.pos === "below" ? y + h - band : lb.pos === "top" ? y : lb.pos === "bottom" ? y + h - boxH : y + (h - boxH) / 2;
         if (lb.bgOp > 0) { c.globalAlpha = lb.bgOp; c.fillStyle = lb.bg; c.fillRect(x, by, w, boxH); c.globalAlpha = 1; }
@@ -263,7 +264,7 @@
     const fit = Math.min(maxW / L.W, maxH / L.H, 1);
     const cap = Math.min(4, 12000 / L.W, 12000 / L.H, Math.sqrt(64e6 / (L.W * L.H)));
     const sc = zoomSc === null ? fit : clamp(zoomSc, Math.min(0.02, fit), Math.max(cap, fit));
-    draw(preview, L, sc, sel);
+    draw(preview, L, sc, sel, !showLabels);
     preview.dataset.sc = sc; preview.dataset.fit = fit; preview.dataset.cap = cap;
     const bx = $("cellBtns"); bx.textContent = "";
     L.g.cells.forEach((cell, n) => {                      // a menu button on every cell (preview only)
@@ -303,6 +304,9 @@
     const outW = Math.round(L.W * L.k), outH = Math.round(L.H * L.k);
     const n = L.g.cells.length;
     $("cellInfo").textContent = `${n} images (${L.W} × ${L.H} px nominal)` + (items.length > n ? ` · ${items.length - n} extra image(s) not used` : "");
+    drawThumb($("tplCur"), currentTpl() || {}, 64, 64);
+    const ct = currentTpl(); $("tplName").textContent = ct ? ct.name : "Custom · " + $("layout").selectedOptions[0].textContent;
+    const lt = $("lblToggle"); lt.textContent = showLabels ? "Labels: shown" : "Labels: hidden"; lt.classList.toggle("on", showLabels);
     $("optHr").hidden = !["heroTop", "heroBottom", "heroBoth", "twoTop"].includes(s.layout);
     $("optHc").hidden = !["heroLeft", "heroRight"].includes(s.layout);
     $("optFs").hidden = $("optFp").hidden = s.layout !== "feature";
@@ -323,6 +327,84 @@
     $("lblSizeOut").textContent = $("lblSize").value + " px"; $("lblBgOpOut").textContent = $("lblBgOp").value + "%"; $("lblPadOut").textContent = $("lblPad").value + " px";
     $("quality").disabled = $("format").value === "png";
   }
+
+  // ---- templates: a preset layout + grid; picked from a popup of live thumbnails ----
+  const TEMPLATES = [
+    { name: "Grid 2 × 2", layout: "grid", cols: 2, rows: 2 },
+    { name: "Grid 3 × 3", layout: "grid", cols: 3, rows: 3 },
+    { name: "Grid 4 × 4", layout: "grid", cols: 4, rows: 4 },
+    { name: "Grid 2 × 3", layout: "grid", cols: 2, rows: 3 },
+    { name: "Grid 3 × 4", layout: "grid", cols: 3, rows: 4 },
+    { name: "Grid 4 × 8", layout: "grid", cols: 4, rows: 8 },
+    { name: "Side by side", layout: "grid", cols: 2, rows: 1 },
+    { name: "Stacked", layout: "grid", cols: 1, rows: 2 },
+    { name: "Wide top + 2 × 2", layout: "heroTop", cols: 2, rows: 2, hr: 1 },
+    { name: "Wide top + 3 × 3", layout: "heroTop", cols: 3, rows: 3, hr: 2 },
+    { name: "Grid + wide bottom", layout: "heroBottom", cols: 3, rows: 2, hr: 2 },
+    { name: "Wide top & bottom", layout: "heroBoth", cols: 3, rows: 2, hr: 1 },
+    { name: "Two wide on top", layout: "twoTop", cols: 4, rows: 3, hr: 2 },
+    { name: "Tall left + column", layout: "heroLeft", cols: 1, rows: 3, hc: 2 },
+    { name: "Tall left + grid", layout: "heroLeft", cols: 2, rows: 3, hc: 2 },
+    { name: "Grid + tall right", layout: "heroRight", cols: 2, rows: 3, hc: 2 },
+    { name: "Featured top left", layout: "feature", cols: 3, rows: 3, fs: 2, fpos: "tl" },
+    { name: "Featured centre", layout: "feature", cols: 4, rows: 4, fs: 2, fpos: "center" },
+    { name: "Big feature", layout: "feature", cols: 4, rows: 4, fs: 3, fpos: "tl" },
+    { name: "Justified rows", layout: "justified", cols: 3, rows: 3 },
+    { name: "Masonry", layout: "masonry", cols: 3, rows: 4 },
+  ];
+  const TPL_KEYS = ["layout", "cols", "rows", "hr", "hc", "fs", "fpos"];
+  function currentTpl() {
+    const s = settings();
+    return TEMPLATES.find(t => TPL_KEYS.every(k => t[k] === undefined || t[k] === s[k]));
+  }
+  // Small preview of a template, shaped like the real collage (paper / total size) and using the loaded images.
+  function drawThumb(canvas, tpl, boxW, boxH) {
+    const s = { ...settings(), ...tpl, noDrag: true, gap: 0, pad: 0, ox: 0, oy: 0 };
+    const g = geom(s), e1 = extent(g, s, 100, 100);
+    let ratio = null;
+    if (s.mode === "paper") { const p = paperPx(s); ratio = p.w / p.h; }
+    else if (s.mode === "total") ratio = (val("totW") || 1) / (val("totH") || 1);
+    if (!ratio) { const cw0 = s.mode === "cell" ? val("cellW") || 1 : 1, ch0 = s.mode === "cell" ? val("cellH") || 1 : 1, e = extent(g, s, cw0, ch0); ratio = e.W / e.H; }
+    let tw = boxW, th = boxW / ratio; if (th > boxH) { th = boxH; tw = boxH * ratio; }
+    const gap = Math.max(1, Math.min(3, tw / 40)), pad = gap + 1, ts = { ...s, gap, pad };
+    const { cw, ch } = solveCell(g, ts, tw, th), e = extent(g, ts, cw, ch);
+    const dpr = window.devicePixelRatio || 1, W = Math.max(1, Math.round(e.W)), H = Math.max(1, Math.round(e.H));
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); canvas.style.width = W + "px"; canvas.style.height = H + "px";
+    const c = canvas.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.imageSmoothingQuality = "high";
+    c.fillStyle = s.transparent ? "#fff" : s.bg; c.fillRect(0, 0, W, H);
+    const big = Math.max(...g.cells.map(k => k.w * k.h + k.hw * k.w));
+    g.cells.forEach((k, i) => {
+      const R = rectOf(k, ts, cw, ch), it = items[baseIdx(i, s)];
+      if (R.w <= 0 || R.h <= 0) return;
+      if (it) {
+        const f = Math.max(R.w / it.w, R.h / it.h), dw = it.w * f, dh = it.h * f;
+        c.save(); c.beginPath(); c.rect(R.x, R.y, R.w, R.h); c.clip();
+        c.drawImage(it.img, R.x + (R.w - dw) / 2, R.y + (R.h - dh) / 2, dw, dh); c.restore();
+      } else { c.fillStyle = k.w * k.h + k.hw * k.w === big && g.cells.length > 1 && s.layout !== "grid" ? "#5fa79c" : "#a9d2ca"; c.fillRect(R.x, R.y, R.w, R.h); }
+    });
+  }
+  function openTemplates() {
+    const grid = $("tplGrid"), cur = currentTpl(); grid.textContent = "";
+    TEMPLATES.forEach(t => {
+      const b = document.createElement("button"); b.className = "tpl-card" + (t === cur ? " on" : "");
+      const box = document.createElement("span"); box.className = "th"; const cv = document.createElement("canvas"); box.appendChild(cv);
+      const g = geom({ ...settings(), ...t, noDrag: true });
+      const nm = document.createElement("span"); nm.textContent = t.name;
+      const sm = document.createElement("small"); sm.textContent = `${g.cells.length} image${g.cells.length > 1 ? "s" : ""}`;
+      b.append(box, nm, sm); grid.appendChild(b); drawThumb(cv, t, 130, 110);
+      b.onclick = () => applyTemplate(t);
+    });
+    $("tplModal").hidden = false; const on = grid.querySelector(".on") || grid.firstChild; on && on.focus();
+  }
+  function applyTemplate(t) {
+    for (const k of TPL_KEYS) if (t[k] !== undefined) $(k === "fpos" ? "fpos" : k).value = t[k];
+    manual = null; colW = []; rowH = []; closeEditor(); sel = -1; closeTemplates(); render();
+  }
+  const closeTemplates = () => { $("tplModal").hidden = true; };
+  $("tplOpen").onclick = openTemplates;
+  $("tplClose").onclick = closeTemplates;
+  $("tplModal").addEventListener("pointerdown", e => { if (e.target === $("tplModal")) closeTemplates(); });
+  $("lblToggle").onclick = () => { showLabels = !showLabels; render(); };
 
   // A content fingerprint so identical images (same file added twice, under any name) can be flagged.
   async function fingerprint(f) {
@@ -401,7 +483,7 @@
   window.addEventListener("pointermove", e => {
     if (!swap) return;
     const n = cellAt(e);
-    if (n !== swap.hover) { swap.hover = n; const L = layout(); assignCells(L.s, L.g); draw(preview, L, Number(preview.dataset.sc) || 1, n >= 0 ? n : swap.from); }
+    if (n !== swap.hover) { swap.hover = n; const L = layout(); assignCells(L.s, L.g); draw(preview, L, Number(preview.dataset.sc) || 1, n >= 0 ? n : swap.from, !showLabels); }
   });
   window.addEventListener("pointerup", e => {
     if (!swap) return;
@@ -488,8 +570,10 @@
   $("zoom100").onclick = () => { zoomSc = 1; render(); };
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
   window.addEventListener("keydown", e => {
-    if (e.code === "Space" && !typing()) { space = true; wrap.classList.add("hand"); e.preventDefault(); }
+    if (e.code === "Space" && !typing() && $("tplModal").hidden) { space = true; wrap.classList.add("hand"); e.preventDefault(); }
+    else if (e.key === "Escape" && !$("tplModal").hidden) closeTemplates();
     else if (e.key === "Escape") { closeEditor(); sel = -1; render(); }
+    else if (!typing() && (e.key === "l" || e.key === "L") && !e.ctrlKey && !e.metaKey) $("lblToggle").click();
     else if (!typing() && (e.key === "+" || e.key === "=")) $("zoomIn").click();
     else if (!typing() && e.key === "-") $("zoomMinus").click();
     else if (!typing() && e.key === "0") $("zoomFit").click();
