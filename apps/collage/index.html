@@ -136,6 +136,47 @@
     </section>
 
     <section>
+      <h2>Title</h2>
+      <label>Title text
+        <textarea id="ttlText" rows="2" placeholder="Leave empty for no title"></textarea>
+      </label>
+      <div id="ttlOpts" hidden>
+        <div class="row">
+          <label>Position
+            <select id="ttlPos"><option value="top" selected>Top</option><option value="center">Centre</option><option value="bottom">Bottom</option></select>
+          </label>
+          <label>Placement
+            <select id="ttlPlace"><option value="over">On the images</option><option value="out" selected>Outside the images</option></select>
+          </label>
+        </div>
+        <p class="hint" id="ttlCenterNote" hidden>A centred title always sits on the images.</p>
+        <div class="row">
+          <label>Font
+            <select id="ttlFont"><option value="sans">Sans-serif</option><option value="serif">Serif</option><option value="mono">Monospace</option><option value="rounded">Rounded</option><option value="script">Script</option><option value="impact">Impact</option></select>
+          </label>
+          <label>Alignment
+            <select id="ttlAlign"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select>
+          </label>
+        </div>
+        <label>Or an installed font name <input id="ttlCustom" type="text" placeholder="e.g. Verdana"></label>
+        <label>Font size <output id="ttlSizeOut"></output><input id="ttlSize" type="range" min="10" max="300" value="72"></label>
+        <label>Bold
+          <select id="ttlBold"><option value="none">Nothing</option><option value="all" selected>Whole title</option><option value="first">First word</option><option value="last">Last word</option><option value="marked">Marked with **…**</option></select>
+        </label>
+        <div class="row">
+          <label class="check"><input id="ttlItalic" type="checkbox"> Italic</label>
+          <label class="check"><input id="ttlUpper" type="checkbox"> UPPERCASE</label>
+        </div>
+        <div class="row">
+          <label>Text colour<input id="ttlColor" type="color" value="#17221f"></label>
+          <label>Title background<input id="ttlBg" type="color" value="#ffffff"></label>
+        </div>
+        <label>Background opacity <output id="ttlBgOpOut"></output><input id="ttlBgOp" type="range" min="0" max="100" value="0"></label>
+        <label>Padding <output id="ttlPadOut"></output><input id="ttlPad" type="range" min="0" max="200" value="24"></label>
+      </div>
+    </section>
+
+    <section>
       <h2>Labels</h2>
       <label>Label text
         <select id="lblSrc">

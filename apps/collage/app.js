@@ -26,6 +26,10 @@
       lbl: { src: $("lblSrc").value, pos: $("lblPos").value, font: $("lblFont").value, custom: $("lblCustom").value.trim().replace(/["\\]/g, ""), size: clamp(val("lblSize"), 6, 400),
         align: $("lblAlign").value, bold: $("lblBold").value, italic: $("lblItalic").checked, upper: $("lblUpper").checked, color: $("lblColor").value,
         bg: $("lblBg").value, bgOp: val("lblBgOp") / 100, lines: clamp(Math.round(val("lblLines")) || 1, 1, 6), pad: val("lblPad"), text: $("lblText").value.split("\n") },
+      title: { text: $("ttlText").value.trim(), pos: $("ttlPos").value, out: $("ttlPlace").value === "out" && $("ttlPos").value !== "center",
+        font: $("ttlFont").value, custom: $("ttlCustom").value.trim().replace(/["\\]/g, ""), size: clamp(val("ttlSize"), 6, 600), align: $("ttlAlign").value,
+        bold: $("ttlBold").value, italic: $("ttlItalic").checked, upper: $("ttlUpper").checked, color: $("ttlColor").value,
+        bg: $("ttlBg").value, bgOp: val("ttlBgOp") / 100, pad: val("ttlPad") },
       bg: $("bg").value, transparent: $("transparent").checked,
     };
   }
@@ -128,15 +132,37 @@
     return { cw: val("cellW") || 400, ch: val("cellH") || 400 };
   }
 
+  // Title lines: explicit line breaks are kept, each paragraph wraps to the available width.
+  const mctx = document.createElement("canvas").getContext("2d");
+  function titleLines(c, T, size, maxW) {
+    const out = [];
+    for (const para of T.text.split("\n")) out.push(...(para.trim() ? wrapLabel(c, para, T, size, Math.max(10, maxW), 50) : [{ runs: [], w: 0 }]));
+    return out;
+  }
+  const titleBand = (T, width, sc = 1) => titleLines(mctx, T, T.size * sc, (width - 2 * T.pad) * sc).length * T.size * 1.25 * sc + 2 * T.pad * sc;
+
   function layout() {
-    const s = settings(), g = geom(s), { cw, ch } = cellSize(s, g), e = extent(g, s, cw, ch);
-    let W = Math.max(1, Math.round(e.W)), H = Math.max(1, Math.round(e.H));
+    const s = settings(), g = geom(s), T = s.title;
+    let { cw, ch } = cellSize(s, g), e = extent(g, s, cw, ch), band = 0;
+    if (T.text && T.out) {               // an outside title takes a band above/below the images
+      band = titleBand(T, e.W);
+      if (s.mode === "paper" || s.mode === "total") {   // keep the whole page/total size: shrink the images to make room
+        const p = s.mode === "paper" ? paperPx(s) : null;
+        const tw = p ? p.w * s.pscale : val("totW"), th = p ? p.h * s.pscale : val("totH");
+        ({ cw, ch } = solveCell(g, s, tw, Math.max(20, th - band))); e = extent(g, s, cw, ch);
+        band = titleBand(T, e.W);
+      }
+    }
+    let W = Math.max(1, Math.round(e.W)), H = Math.max(1, Math.round(e.H + band));
     // In paper mode the canvas is the full sheet; a scaled-down collage is centred on it with margins.
     if (s.mode === "paper") {
       const p = paperPx(s);
       s.ox = Math.max(0, Math.round((p.w - W) / 2)); s.oy = Math.max(0, Math.round((p.h - H) / 2));
       W = Math.max(W, p.w); H = Math.max(H, p.h);
     } else { s.ox = 0; s.oy = 0; }
+    s.collW = e.W; s.collH = e.H; s.band = band;
+    s.titleY = s.oy + (T.pos === "bottom" ? e.H : 0);       // where an outside title band starts
+    if (band && T.pos === "top") s.oy += band;               // images move down below a top title
     let k = 1;
     if (W > MAX_SIDE || H > MAX_SIDE) k = Math.min(MAX_SIDE / W, MAX_SIDE / H);
     if (W * H * k * k > MAX_AREA) k = Math.min(k, Math.sqrt(MAX_AREA / (W * H)));
@@ -177,7 +203,7 @@
       let on = false;
       text.split("**").forEach((part, i) => { if (i) on = !on; part.split(/\s+/).filter(Boolean).forEach(w => words.push({ t: w, b: on })); });
     } else {
-      text.split(/\s+/).filter(Boolean).forEach(w => words.push({ t: w, b: lb.bold === "all" }));
+      text.replace(/\*\*/g, "").split(/\s+/).filter(Boolean).forEach(w => words.push({ t: w, b: lb.bold === "all" }));
       if (lb.bold === "first" && words.length) words[0].b = true;
       if (lb.bold === "last" && words.length) words[words.length - 1].b = true;
     }
@@ -250,11 +276,27 @@
       }
       c.restore();
     });
+    if (s.title.text) drawTitle(c, s, sc);
     if (selIdx >= 0 && L.g.cells[selIdx]) {
       const R = rectOf(L.g.cells[selIdx], s, cw, ch);
       c.save(); c.lineWidth = 2; c.strokeStyle = "#0e766d"; c.setLineDash([8, 5]); c.strokeRect(R.x * sc + 1, R.y * sc + 1, R.w * sc - 2, R.h * sc - 2);
       c.strokeStyle = "#fff"; c.lineDashOffset = 6.5; c.strokeRect(R.x * sc + 1, R.y * sc + 1, R.w * sc - 2, R.h * sc - 2); c.restore();
     }
+  }
+
+  function drawTitle(c, s, sc) {
+    const T = s.title, size = T.size * sc, pad = T.pad * sc, lh = size * 1.25;
+    const x = (s.ox + s.pad) * sc, w = Math.max(1, (s.collW - 2 * s.pad) * sc);
+    const lines = titleLines(c, T, size, w - 2 * pad), blockH = lines.length * lh;
+    let by, boxH;
+    if (T.out) { by = s.titleY * sc; boxH = s.band * sc; }
+    else {
+      boxH = blockH + 2 * pad;
+      const top = (s.oy + s.pad) * sc, ch = (s.collH - 2 * s.pad) * sc;
+      by = T.pos === "top" ? top : T.pos === "bottom" ? top + ch - boxH : top + (ch - boxH) / 2;
+    }
+    if (T.bgOp > 0) { c.globalAlpha = T.bgOp; c.fillStyle = T.bg; c.fillRect(x, by, w, boxH); c.globalAlpha = 1; }
+    drawLines(c, lines, T, x + pad, w - 2 * pad, by + (boxH - blockH) / 2, lh, size);
   }
 
   function render() {
@@ -326,6 +368,9 @@
     $("lblBandLines").hidden = !["above", "below"].includes(s.lbl.pos);
     $("lblSizeOut").textContent = $("lblSize").value + " px"; $("lblBgOpOut").textContent = $("lblBgOp").value + "%"; $("lblPadOut").textContent = $("lblPad").value + " px";
     $("quality").disabled = $("format").value === "png";
+    $("ttlOpts").hidden = !s.title.text;
+    $("ttlPlace").disabled = s.title.pos === "center"; $("ttlCenterNote").hidden = s.title.pos !== "center";
+    $("ttlSizeOut").textContent = $("ttlSize").value + " px"; $("ttlBgOpOut").textContent = $("ttlBgOp").value + "%"; $("ttlPadOut").textContent = $("ttlPad").value + " px";
   }
 
   // ---- templates: a preset layout + grid; picked from a popup of live thumbnails ----
