@@ -87,3 +87,5 @@ body.rz-c, body.rz-c * { cursor:col-resize !important; user-select:none; } body.
 .tpl-card.on { border-color:#0e766d; background:#e3f3ef; }
 .tpl-card .th { width:130px; height:110px; }
 .tpl-card small { color:#6b7773; font-weight:400; }
+.hint button.mini { padding:1px 8px; margin-left:6px; font-size:11px; }
+#autoHint:empty { display:none; }

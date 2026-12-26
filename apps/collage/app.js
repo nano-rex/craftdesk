@@ -368,6 +368,16 @@
     $("lblBandLines").hidden = !["above", "below"].includes(s.lbl.pos);
     $("lblSizeOut").textContent = $("lblSize").value + " px"; $("lblBgOpOut").textContent = $("lblBgOp").value + "%"; $("lblPadOut").textContent = $("lblPad").value + " px";
     $("quality").disabled = $("format").value === "png";
+    const ah = $("autoHint"); ah.textContent = "";
+    if (items.length) {
+      const best = autoOptions(curShape(), items.length)[0];
+      if (best && autoOn()) ah.textContent = `${items.length} image${items.length > 1 ? "s" : ""} → ${best.cols} × ${best.rows}` + (best.waste ? ` (${best.waste} spare cell${best.waste > 1 ? "s" : ""})` : "");
+      else if (best && (best.cols !== s.cols || best.rows !== s.rows)) {
+        ah.textContent = `Suggested for ${items.length} images: ${best.cols} × ${best.rows} `;
+        const u = document.createElement("button"); u.className = "ghost mini"; u.textContent = "Use";
+        u.onclick = () => { $("autoGrid").checked = true; applyAuto(); render(); }; ah.appendChild(u);
+      }
+    }
     $("ttlOpts").hidden = !s.title.text;
     $("ttlPlace").disabled = s.title.pos === "center"; $("ttlCenterNote").hidden = s.title.pos !== "center";
     $("ttlSizeOut").textContent = $("ttlSize").value + " px"; $("ttlBgOpOut").textContent = $("ttlBgOp").value + "%"; $("ttlPadOut").textContent = $("ttlPad").value + " px";
@@ -383,12 +393,12 @@
     { name: "Grid 4 × 8", layout: "grid", cols: 4, rows: 8 },
     { name: "Side by side", layout: "grid", cols: 2, rows: 1 },
     { name: "Stacked", layout: "grid", cols: 1, rows: 2 },
-    { name: "Wide top + 2 × 2", layout: "heroTop", cols: 2, rows: 2, hr: 1 },
-    { name: "Wide top + 3 × 3", layout: "heroTop", cols: 3, rows: 3, hr: 2 },
+    { name: "Wide top + 2 × 2", auto: "Short wide top + grid", layout: "heroTop", cols: 2, rows: 2, hr: 1 },
+    { name: "Wide top + 3 × 3", auto: "Wide top + grid", layout: "heroTop", cols: 3, rows: 3, hr: 2 },
     { name: "Grid + wide bottom", layout: "heroBottom", cols: 3, rows: 2, hr: 2 },
     { name: "Wide top & bottom", layout: "heroBoth", cols: 3, rows: 2, hr: 1 },
     { name: "Two wide on top", layout: "twoTop", cols: 4, rows: 3, hr: 2 },
-    { name: "Tall left + column", layout: "heroLeft", cols: 1, rows: 3, hc: 2 },
+    { name: "Tall left + column", auto: "Tall left + grid", layout: "heroLeft", cols: 1, rows: 3, hc: 2 },
     { name: "Tall left + grid", layout: "heroLeft", cols: 2, rows: 3, hc: 2 },
     { name: "Grid + tall right", layout: "heroRight", cols: 2, rows: 3, hc: 2 },
     { name: "Featured top left", layout: "feature", cols: 3, rows: 3, fs: 2, fpos: "tl" },
@@ -400,7 +410,60 @@
   const TPL_KEYS = ["layout", "cols", "rows", "hr", "hc", "fs", "fpos"];
   function currentTpl() {
     const s = settings();
-    return TEMPLATES.find(t => TPL_KEYS.every(k => t[k] === undefined || t[k] === s[k]));
+    return tplList().find(t => TPL_KEYS.every(k => t[k] === undefined || t[k] === s[k]));
+  }
+
+  // ---- auto columns × rows from the number of images ----
+  const autoOn = () => $("autoGrid").checked;
+  // How many images a layout holds, and its size in whole columns/rows (for the shape score).
+  function cellsFor(t, c, r) {
+    const L = t.layout, hr = t.hr || 1, hc = t.hc || 1;
+    if (L === "heroTop" || L === "heroBottom") return { n: c * r + 1, C: c, R: r + hr };
+    if (L === "heroBoth") return { n: c * r + 2, C: c, R: r + 2 * hr };
+    if (L === "twoTop") return { n: c * r + (c > 1 ? 2 : 1), C: c, R: r + hr };
+    if (L === "heroLeft" || L === "heroRight") return { n: c * r + 1, C: c + hc, R: r };
+    if (L === "feature") { const f = t.fs || 2; if (c < f || r < f) return null; return { n: c * r - f * f + 1, C: c, R: r }; }
+    return { n: c * r, C: c, R: r };
+  }
+  // Every columns × rows that holds n images, best first: little spare space, and cells shaped like the images
+  // (in paper/total mode the page shape is fixed, so the grid decides the cell shape).
+  function autoOptions(t, n) {
+    const s = settings(), logs = items.map(it => Math.log(it.w / it.h));
+    const A = logs.length ? Math.exp(logs.reduce((a, b) => a + b, 0) / logs.length) : 1;
+    let P = null;
+    if (s.mode === "paper") { const p = paperPx(s); P = p.w / p.h; }
+    else if (s.mode === "total") P = (val("totW") || 1) / (val("totH") || 1);
+    const k = s.mode === "cell" ? (val("cellW") || 1) / (val("cellH") || 1) : A;
+    const all = [];
+    for (let c = 1; c <= Math.min(20, n); c++) for (let r = 1; r <= Math.min(50, n); r++) {
+      const g = cellsFor(t, c, r); if (!g || g.n < n) continue;
+      const waste = g.n - n, shape = P ? Math.abs(Math.log(P * g.R / g.C / A)) : 0.5 * Math.abs(Math.log(g.C * k / g.R));
+      all.push({ cols: c, rows: r, n: g.n, waste, ok: waste < c, score: shape + 0.25 * waste });
+      if (g.n >= n + c) break;          // more rows only add empty ones
+    }
+    const ok = all.filter(o => o.ok);
+    return (ok.length ? ok : all).sort((a, b) => a.score - b.score);
+  }
+  const curShape = () => { const s = settings(); return { layout: s.layout, hr: s.hr, hc: s.hc, fs: s.fs }; };
+  function applyAuto() {               // returns true if columns/rows changed
+    if (!autoOn() || !items.length) return false;
+    const best = autoOptions(curShape(), items.length)[0];
+    if (!best || (best.cols === val("cols") && best.rows === val("rows"))) return false;
+    $("cols").value = best.cols; $("rows").value = best.rows; manual = null; colW = []; rowH = [];
+    return true;
+  }
+  // Templates as shown in the picker: in auto mode, sized to the images (grids = the best few shapes).
+  function tplList() {
+    if (!autoOn() || !items.length) return TEMPLATES;
+    const n = items.length, out = [], seen = new Set();
+    const push = t => { const key = TPL_KEYS.map(k => t[k]).join("|"); if (!seen.has(key)) { seen.add(key); out.push(t); } };
+    autoOptions({ layout: "grid" }, n).slice(0, 4).forEach((o, i) => push({ name: `Grid ${o.cols} × ${o.rows}`, tag: i ? "" : "Suggested · ", layout: "grid", cols: o.cols, rows: o.rows }));
+    for (const t of TEMPLATES) {
+      if (t.layout === "grid") continue;
+      const o = autoOptions(t, n)[0]; if (!o) continue;
+      push({ ...t, name: t.auto || t.name, cols: o.cols, rows: o.rows });
+    }
+    return out;
   }
   // Small preview of a template, shaped like the real collage (paper / total size) and using the loaded images.
   function drawThumb(canvas, tpl, boxW, boxH) {
@@ -430,12 +493,12 @@
   }
   function openTemplates() {
     const grid = $("tplGrid"), cur = currentTpl(); grid.textContent = "";
-    TEMPLATES.forEach(t => {
+    tplList().forEach(t => {
       const b = document.createElement("button"); b.className = "tpl-card" + (t === cur ? " on" : "");
       const box = document.createElement("span"); box.className = "th"; const cv = document.createElement("canvas"); box.appendChild(cv);
       const g = geom({ ...settings(), ...t, noDrag: true });
       const nm = document.createElement("span"); nm.textContent = t.name;
-      const sm = document.createElement("small"); sm.textContent = `${g.cells.length} image${g.cells.length > 1 ? "s" : ""}`;
+      const sm = document.createElement("small"); sm.textContent = `${t.tag || ""}${t.cols} × ${t.rows} · ${g.cells.length} image${g.cells.length > 1 ? "s" : ""}`;
       b.append(box, nm, sm); grid.appendChild(b); drawThumb(cv, t, 130, 110);
       b.onclick = () => applyTemplate(t);
     });
@@ -476,7 +539,7 @@
         const tag = document.createElement("span"); tag.className = "dup-tag"; tag.textContent = "Duplicate"; d.appendChild(tag);
       }
       const b = document.createElement("button"); b.textContent = "×"; b.title = "Remove";
-      b.onclick = () => { URL.revokeObjectURL(it.url); items.splice(i, 1); manual = null; renderThumbs(); render(); };
+      b.onclick = () => { URL.revokeObjectURL(it.url); items.splice(i, 1); manual = null; applyAuto(); renderThumbs(); render(); };
       d.appendChild(b); t.appendChild(d);
     });
   }
@@ -490,12 +553,18 @@
       return { img, name: f.name, url, w: img.naturalWidth, h: img.naturalHeight, hash };
     })).then(r => {
       items.push(...r.filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })));
-      manual = null; renderThumbs(); render();
+      manual = null; applyAuto(); renderThumbs(); render();
     });
   }
 
   // controls
-  document.querySelectorAll(".panel input, .panel select, .panel textarea").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => { if (["cols", "rows", "fill", "layout", "hr", "hc", "fs", "fpos"].includes(el.id)) { manual = null; colW = []; rowH = []; } render(); }); });
+  const AUTO_TRIGGERS = ["layout", "hr", "hc", "fs", "sizeMode", "paper", "orient", "totW", "totH", "cellW", "cellH"];
+  document.querySelectorAll(".panel input, .panel select, .panel textarea").forEach(el => { if (el.id !== "files") el.addEventListener("input", () => {
+    if (el.id === "cols" || el.id === "rows") $("autoGrid").checked = false;     // typing a size switches auto off
+    if (["cols", "rows", "fill", "layout", "hr", "hc", "fs", "fpos"].includes(el.id)) { manual = null; colW = []; rowH = []; }
+    if (el.id === "autoGrid" || AUTO_TRIGGERS.includes(el.id)) applyAuto();
+    render();
+  }); });
   $("files").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
   $("clear").onclick = () => { items.forEach(i => URL.revokeObjectURL(i.url)); items = []; manual = null; cellLbl = {}; sel = -1; closeEditor(); renderThumbs(); render(); };
   $("shuffle").onclick = () => {
